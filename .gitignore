@@ -19,8 +19,13 @@ Thumbs.db
 *.keystore
 *.jks
 *.pem
-*secret*
-*api-key*
+.env
+*.env
+secrets.json
+local-secrets.*
+client_secret*.json
+google-services.json
+*-credentials.json
 
 # Unredacted personal test fixtures
 docs/fixtures/finance-sms/*.local.*
