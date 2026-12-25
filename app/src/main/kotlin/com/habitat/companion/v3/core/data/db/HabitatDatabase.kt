@@ -20,9 +20,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DungeonRunEntity::class,
         SkillUnlockEntity::class,
         StoryUnlockEntity::class,
-        OwnedBoonEntity::class
+        OwnedBoonEntity::class,
+        TimeBankEntryEntity::class,
+        ActiveBumSessionEntity::class,
+        FreeWeekdayPassEntity::class,
+        FrictionQuoteEntity::class,
+        RuleBreakRecordEntity::class,
+        FrictionCooldownEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class HabitatDatabase : RoomDatabase() {
@@ -38,6 +44,12 @@ abstract class HabitatDatabase : RoomDatabase() {
     abstract fun skillUnlockDao(): SkillUnlockDao
     abstract fun storyUnlockDao(): StoryUnlockDao
     abstract fun ownedBoonDao(): OwnedBoonDao
+    abstract fun timeBankEntryDao(): TimeBankEntryDao
+    abstract fun activeBumSessionDao(): ActiveBumSessionDao
+    abstract fun freeWeekdayPassDao(): FreeWeekdayPassDao
+    abstract fun frictionQuoteDao(): FrictionQuoteDao
+    abstract fun ruleBreakRecordDao(): RuleBreakRecordDao
+    abstract fun frictionCooldownDao(): FrictionCooldownDao
 
     companion object {
         /**
@@ -204,6 +216,134 @@ abstract class HabitatDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Explicit, lossless migration from schema v5 -> v6 (ZERO destructive fallbacks).
+         * Adds Wave 1B Time Bank tables (`time_bank_entries`, `active_bum_sessions`, `free_weekday_passes`)
+         * and Anti-Bum Friction tables (`friction_quotes`, `rule_break_records`, `friction_cooldowns`).
+         */
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `time_bank_entries` (
+                        `id` TEXT NOT NULL,
+                        `epochMs` INTEGER NOT NULL,
+                        `localDateIso` TEXT NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `deltaMinutes` INTEGER NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `referenceId` TEXT,
+                        `isSyntheticDev` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_tb_entries_localDateIso` ON `time_bank_entries` (`localDateIso`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_tb_entries_isSyntheticDev` ON `time_bank_entries` (`isSyntheticDev`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_tb_entries_referenceId` ON `time_bank_entries` (`referenceId`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `active_bum_sessions` (
+                        `sessionId` TEXT NOT NULL,
+                        `plannedMinutes` INTEGER NOT NULL,
+                        `startedAtEpochMs` INTEGER NOT NULL,
+                        `expiresAtEpochMs` INTEGER NOT NULL,
+                        `spentEntryId` TEXT NOT NULL,
+                        `isSyntheticDev` INTEGER NOT NULL,
+                        PRIMARY KEY(`sessionId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_active_bum_isSyntheticDev` ON `active_bum_sessions` (`isSyntheticDev`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `free_weekday_passes` (
+                        `id` TEXT NOT NULL,
+                        `localDateIso` TEXT NOT NULL,
+                        `grantedAtEpochMs` INTEGER NOT NULL,
+                        `source` TEXT NOT NULL,
+                        `isSyntheticDev` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_fwp_localDateIso` ON `free_weekday_passes` (`localDateIso`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_fwp_isSyntheticDev` ON `free_weekday_passes` (`isSyntheticDev`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `friction_quotes` (
+                        `id` TEXT NOT NULL,
+                        `pool` TEXT NOT NULL,
+                        `text` TEXT NOT NULL,
+                        `emoji` TEXT NOT NULL,
+                        `enabled` INTEGER NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        `isBuiltIn` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_friction_quotes_pool` ON `friction_quotes` (`pool`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `rule_break_records` (
+                        `id` TEXT NOT NULL,
+                        `ruleId` TEXT NOT NULL,
+                        `severity` TEXT NOT NULL,
+                        `epochMs` INTEGER NOT NULL,
+                        `quoteShown` TEXT NOT NULL,
+                        `typedQuoteUsed` TEXT,
+                        `cooldownUntilEpochMs` INTEGER,
+                        `debtMinutesApplied` INTEGER NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `isSyntheticDev` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_rule_breaks_ruleId` ON `rule_break_records` (`ruleId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_rule_breaks_isSyntheticDev` ON `rule_break_records` (`isSyntheticDev`)"
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `friction_cooldowns` (
+                        `ruleId` TEXT NOT NULL,
+                        `cooldownUntilEpochMs` INTEGER NOT NULL,
+                        `reason` TEXT NOT NULL,
+                        `isSyntheticDev` INTEGER NOT NULL,
+                        PRIMARY KEY(`ruleId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `idx_friction_cooldowns_isSyntheticDev` ON `friction_cooldowns` (`isSyntheticDev`)"
+                )
+            }
+        }
+
         @Volatile
         private var instance: HabitatDatabase? = null
 
@@ -214,7 +354,13 @@ abstract class HabitatDatabase : RoomDatabase() {
                     HabitatDatabase::class.java,
                     "habitat_v3.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6
+                    )
                     .build()
                     .also { instance = it }
             }

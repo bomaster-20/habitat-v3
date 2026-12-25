@@ -29,7 +29,7 @@ class LocalSecretVault(private val context: Context) {
 
     suspend fun saveGeminiApiKey(rawKey: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val cleaned = rawKey.trim()
+            val cleaned = rawKey.trim().replace("\r", "").replace("\n", "")
             if (cleaned.isEmpty()) {
                 clearFileLocked()
                 return@runCatching
@@ -43,8 +43,14 @@ class LocalSecretVault(private val context: Context) {
             val ivB64 = Base64.encodeToString(iv, Base64.NO_WRAP)
             val ctB64 = Base64.encodeToString(ciphertext, Base64.NO_WRAP)
             synchronized(LOCK) {
-                vaultFile.parentFile?.mkdirs()
-                vaultFile.writeText("$VERSION_PREFIX:$ivB64:$ctB64", Charsets.UTF_8)
+                val parent = vaultFile.parentFile
+                parent?.mkdirs()
+                val tmpFile = File(parent, "$VAULT_FILE_NAME.tmp")
+                tmpFile.writeText("$VERSION_PREFIX:$ivB64:$ctB64", Charsets.UTF_8)
+                if (!tmpFile.renameTo(vaultFile)) {
+                    vaultFile.writeText("$VERSION_PREFIX:$ivB64:$ctB64", Charsets.UTF_8)
+                    tmpFile.delete()
+                }
             }
         }
     }
@@ -58,20 +64,26 @@ class LocalSecretVault(private val context: Context) {
             !readDecryptedKey().isNullOrBlank()
     }
 
+    suspend fun hasKey(): Boolean = hasGeminiApiKey()
+
     suspend fun getMaskedPreview(): String? = withContext(Dispatchers.IO) {
         val key = readDecryptedKey() ?: return@withContext null
         if (key.length <= 4) "••••" else "••••••${key.takeLast(4)}"
     }
 
+    suspend fun maskedPreview(): String? = getMaskedPreview()
+
     suspend fun clearGeminiApiKey(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching { clearFileLocked() }
     }
 
+    suspend fun clearKey(): Result<Unit> = clearGeminiApiKey()
+
     private fun clearFileLocked() {
         synchronized(LOCK) {
-            if (vaultFile.exists()) {
-                vaultFile.delete()
-            }
+            val tmpFile = File(vaultFile.parentFile, "$VAULT_FILE_NAME.tmp")
+            if (tmpFile.exists()) tmpFile.delete()
+            if (vaultFile.exists()) vaultFile.delete()
         }
     }
 

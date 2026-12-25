@@ -8,6 +8,19 @@ sealed interface FitnessImportResult {
     data class Error(val message: String) : FitnessImportResult
 }
 
+data class SafExportPayload(
+    val rawText: String,
+    val fileName: String?,
+    val uriString: String
+)
+
+/**
+ * Zero-permission SAF import contract for openGym JSON/CSV backups.
+ * Preserves [importFromDocumentUri] compatibility for existing Wave 1A callers.
+ */
 interface FitnessGateway {
     suspend fun importFromDocumentUri(uri: Uri, importedAtEpochMs: Long): FitnessImportResult
+
+    suspend fun readRawExportFromUri(uri: Uri, takePersistablePermission: Boolean = true): Result<SafExportPayload> =
+        Result.failure(UnsupportedOperationException("readRawExportFromUri not implemented"))
 }

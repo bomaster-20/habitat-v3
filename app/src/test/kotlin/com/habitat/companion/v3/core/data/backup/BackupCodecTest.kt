@@ -171,5 +171,94 @@ class BackupCodecTest {
         assertTrue(dto.skillUnlocks.isEmpty())
         assertTrue(dto.storyUnlocks.isEmpty())
         assertTrue(dto.ownedBoons.isEmpty())
+        assertTrue(dto.timeBankEntries.isEmpty())
+        assertTrue(dto.freeWeekdayPasses.isEmpty())
+        assertTrue(dto.frictionQuotes.isEmpty())
+        assertTrue(dto.ruleBreaks.isEmpty())
+        assertEquals(null, dto.timeBankConfig)
+        assertEquals(null, dto.warningDisplayConfig)
+        assertEquals(null, dto.onboardingState)
+    }
+
+    @Test
+    fun exportThenImport_wave1bFieldsRoundTripCleanlyWithoutPoisonKeys() {
+        val ts = 1_767_004_200_000L
+        val original = sampleBackup().copy(
+            timeBankEntries = listOf(
+                TimeBankEntryBackupDto(
+                    id = "tb1",
+                    epochMs = ts,
+                    localDateIso = "2026-12-25",
+                    type = "FOCUS_EARN",
+                    category = "FOCUS",
+                    deltaMinutes = 10,
+                    note = "focus_min=50"
+                )
+            ),
+            freeWeekdayPasses = listOf(
+                FreeWeekdayPassBackupDto(
+                    id = "fwp1",
+                    localDateIso = "2026-12-24",
+                    grantedAtEpochMs = ts,
+                    source = "WEEKLY_TASKS"
+                )
+            ),
+            frictionQuotes = listOf(
+                FrictionQuoteBackupDto(
+                    id = "q1",
+                    pool = "TYPED_VERIFIER",
+                    text = "Am I choosing to be a bum?",
+                    emoji = "🪞",
+                    enabled = true,
+                    sortOrder = 0,
+                    isBuiltIn = true
+                )
+            ),
+            ruleBreaks = listOf(
+                RuleBreakBackupDto(
+                    id = "rb1",
+                    ruleId = "RAISE_CATEGORY_CAP",
+                    severity = "SEVERE",
+                    epochMs = ts,
+                    quoteShown = "Hold the line.",
+                    typedQuoteUsed = "Am I choosing to be a bum?",
+                    cooldownUntilEpochMs = ts + 86_400_000L,
+                    debtMinutesApplied = 15,
+                    note = "Test record"
+                )
+            ),
+            timeBankConfig = TimeBankConfigBackupDto(
+                categoryDailyCaps = mapOf("LABS" to 30, "LECTURES" to 20, "TASKS_MISC" to 40, "ANKI" to 25),
+                weekendDays = listOf("FRIDAY", "SATURDAY")
+            ),
+            warningDisplayConfig = WarningDisplayConfigBackupDto(
+                placement = "CENTER",
+                style = "FULL_MODAL",
+                showBreathingAnimation = true,
+                countdownSeconds = 20
+            )
+        )
+        val encoded = BackupCodec.exportToJson(original)
+        val restored = BackupCodec.importFromJson(encoded)
+        assertTrue(restored.isSuccess)
+        assertEquals(original, restored.getOrThrow())
+    }
+
+    @Test
+    fun exportThenImport_wave1cOnboardingStateRoundTripsCleanlyWithoutPoisonKeys() {
+        val original = sampleBackup().copy(
+            onboardingState = OnboardingBackupDto(
+                enabledModules = listOf("CURBOX", "GEMINI_AI", "ANKI_DROID"),
+                introSeenModules = listOf("CURBOX", "ANKI_DROID"),
+                celebrationShownIds = listOf("integration:ANKI_DROID"),
+                unlockedSynergyIds = listOf("SYNERGY_DISCOVERY_AND_INFOGRAPHIC"),
+                celebrationStyle = "ABSTRACT_M3E_BURST",
+                curboxMainThemePromptDismissed = true
+            )
+        )
+        val encoded = BackupCodec.exportToJson(original)
+        val restored = BackupCodec.importFromJson(encoded)
+        assertTrue(restored.isSuccess)
+        assertEquals(original, restored.getOrThrow())
     }
 }

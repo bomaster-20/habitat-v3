@@ -22,16 +22,16 @@ Local-first Android companion hub for focused study, habit execution, grounded R
 | --- | --- | --- | --- |
 | **0** | Baseline | Design Bible, Re-Import Guard & Read-Only Audit | `[x]` |
 | **1A** | Phase 1 — Cores | 29-Wave Doc Sync, De-Spaghetti Refactor & Typed `HabitatEventBus` Spine | `[x]` |
-| **1B** | Phase 1 — Cores | Time Bank & Customizable Anti-Bum Friction Core (rotating quotes, emojis, `"Am I choosing to be a bum?"`, consequences, Dev Lab hooks) | `[ ]` |
-| **1C** | Phase 1 — Cores | Integration Intro, Selectable Celebrations (**puppy/mascot vs. M3E burst**) & `SynergyRegistry` Core | `[ ]` |
-| **2** | Phase 2 — Integrations | Curbox (`FOCUS_GROUP_DETAILS` exact hash + `onChanged("FOCUS_GROUPS")`, standalone counts/state only) | `[ ]` |
-| **3** | Phase 2 — Integrations | BYOK Gemini AI (`LocalSecretVault`, offline fallback, strict schema bounds) | `[ ]` |
-| **4** | Phase 2 — Integrations | Tasks.org (Read+Write) | `[ ]` |
-| **5** | Phase 2 — Integrations | Calendar (Read+Write + Movie `-1h/+1h` Auto-Pass) | `[ ]` |
-| **6** | Phase 2 — Integrations | AnkiDroid (Read-only + nested tree model) | `[ ]` |
-| **7** | Phase 2 — Integrations | Health Connect `1.1.0` (`getSdkStatus` fix, foreground-only reads) | `[ ]` |
-| **8** | Phase 2 — Integrations | openGym (Play Store/GitHub parity + SAF folder + HC bridge) | `[ ]` |
-| **9** | Phase 2 — Integrations | Egypt Finance Engine (paginated full inbox scan + BiDi fix) | `[ ]` |
+| **1B** | Phase 1 — Cores | Time Bank & Customizable Anti-Bum Friction Core (rotating quotes, emojis, `"Am I choosing to be a bum?"`, consequences, Dev Lab hooks) | `[x]` |
+| **1C** | Phase 1 — Cores | Integration Intro, Selectable Celebrations (**puppy/mascot vs. M3E burst**) & `SynergyRegistry` Core | `[x]` |
+| **2** | Phase 2 — Integrations | Curbox (`FOCUS_GROUP_DETAILS` exact hash + `onChanged("FOCUS_GROUPS")`, standalone counts/state only) | `[x]` |
+| **3** | Phase 2 — Integrations | BYOK Gemini AI (`LocalSecretVault`, offline fallback, strict schema bounds) | `[x]` |
+| **4** | Phase 2 — Integrations | Tasks.org (Read+Write) | `[x]` |
+| **5** | Phase 2 — Integrations | Calendar (Read+Write + Movie `-1h/+1h` Auto-Pass) | `[x]` |
+| **6** | Phase 2 — Integrations | AnkiDroid (Read-only + nested tree model) | `[x]` |
+| **7** | Phase 2 — Integrations | Health Connect `1.1.0` (`getSdkStatus` fix, foreground-only reads) | `[x]` |
+| **8** | Phase 2 — Integrations | openGym (Play Store/GitHub parity + SAF folder + HC bridge) | `[x]` |
+| **9** | Phase 2 — Integrations | Egypt Finance Engine (EN/AR minor-unit parser, BiDi fix, `exported="true"` listener, `±5m` dedup & Cinema hook) | `[x]` |
 | **10A** | Phase 3 — RPG Engines | Shared RPG Core & Economy Spine (zero UI yet) | `[ ]` |
 | **10B** | Phase 3 — RPG Engines | 52-Boss / Acts / Mega Boss / JSON Story Pack Importer | `[ ]` |
 | **10C** | Phase 3 — RPG Engines | Procedural Dungeon Graph & Movement (synced tasks, zoom-out path log) | `[ ]` |
@@ -64,9 +64,9 @@ Local-first Android companion hub for focused study, habit execution, grounded R
 - **Story, Boons & Skill Tree:** 8 contemplative story chapters, 9 passive boons with deterministic 3-choice drafts (`StoryAndBoonCatalog`), a 3-branch `SkillTreeScreen` (`FOCUS`, `DISCIPLINE`, `RESILIENCE`, 12 nodes with dual Visual Graph + List views), real-data `RunRecapCard`, and monotonic Boss Theme unlocks (`boss_obsidian_ember`, `boss_linen_sage`).
 
 ### On-Device Egypt Finance Alert Parser
-- Supports `CIB_ARABIC`, `INSTAPAY`, `TELDA`, `MY_CIB`, and `NBE_PHONE_CASH` using exact `Long` integer minor units and Arabic-Indic digit normalization.
-- Applies negative filters for OTPs, declined/failed transactions, insufficient funds, promos, and balance-only messages, plus 10-minute sliding-window SHA-256 deduplication (`FinanceDeduplicator`).
-- Supports zero-permission manual paste (Dry-Run), opt-in `NotificationListenerService` (early-returns immediately when disabled), and optional foreground-only `READ_SMS` scanning (**zero `RECEIVE_SMS`**). Raw alert text is never persisted.
+- Supports `CIB_ARABIC`, `INSTAPAY`, `TELDA`, `MY_CIB`, and `NBE_PHONE_CASH` plus Wave 9 bilingual EN/AR `FinanceAlertParser` (`EGP`, `USD`, `SAR`, `EUR`, `AED`), BiDi/Unicode isolate stripping, Arabic-Indic digit normalization, and strictly `Long` minor-unit arithmetic.
+- Applies pre-parse hard-skips for OTPs, verification/`كود`/`رمز`, declined/failed, insufficient funds, promos, and balance-only messages, strips card tails/IBANs/phones/reference IDs, plus `±5m` cross-source Notification + SMS deduplication (`FinanceBudgetAndDedupEngine`), `TRANSFER_INTERNAL` exclusion, refund subtraction, and Wave 5 `AutoPassWindow` cinema cross-check linking.
+- Notification-listener-first (`android:exported="true"` with `BIND_NOTIFICATION_LISTENER_SERVICE`), strictly opt-in `smsScanEnabled = false` default (`READ_SMS` only, **zero `RECEIVE_SMS`**), isolated `habitat_finance` DataStore, and zero raw message retention or logging.
 
 ### Backups, LAN Sync & Adaptive UI
 - **Encrypted `.hbtenc` Backups (`EncryptedBackupEnvelope`):** `HBTENC1` envelope using `PBKDF2WithHmacSHA256` (120,000 iterations) + `AES-256-GCM` with double poison-key rejection (pre-encrypt and post-decrypt).
@@ -78,11 +78,11 @@ Local-first Android companion hub for focused study, habit execution, grounded R
 ### Opt-In Integrations (All Defaulted OFF)
 - **7 Tier-1 Spokes (`IntegrationRegistry`):**
   - **Curbox** — local Binder AIDL v7 bridge to start user-confirmed focus sessions and observe live state.
-  - **AnkiDroid** — strictly read-only `FlashCardsContract` deck/review counter pulls.
-  - **Tasks.org** — foreground read-only `org.tasks.opentasks` sync (`READ_TASKS` only).
-  - **Device Calendar** — foreground read-only `CalendarContract.Instances` agenda (`READ_CALENDAR` only).
-  - **openGym** — zero-permission SAF `OpenDocument` JSON backup importer (PRs trigger PR Crit damage).
-  - **Health Connect (`1.1.0`)** — foreground-only reads (steps, sleep, exercise, HR, nutrition, calories).
+  - **AnkiDroid** — strictly read-only `FlashCardsContract` nested `::` deck tree, `Track group` rollups, two-stage `15m+10m` Time Bank payout, and exam module matching (`Card.REPS` daily baseline delta; zero writes).
+  - **Tasks.org** — foreground `org.tasks.opentasks` sync with `READ_TASKS` and strictly opt-in `WRITE_TASKS` (write toggle OFF by default).
+  - **Device Calendar** — foreground recurring `CalendarContract.Instances` sync (`READ_CALENDAR`), exam schedule parser (`.ics`/`.csv`/`.json`), `-1h/+1h` Movie/Booking Auto-Pass, and strictly opt-in `WRITE_CALENDAR` (OFF by default; zero Gmail OAuth).
+  - **openGym** — zero-permission SAF JSON/CSV & backup-folder importer (`SHA-256` idempotency, Epley e1RM/PR engine, Play Store + GitHub parity, Wave 7 Health Connect cross-source dedup merge, active-boss PR Crit targeting).
+  - **Health Connect (`1.1.0`)** — Android 14+ APEX `getSdkStatus` detection, strictly read-only foreground `aggregate()`/`readRecords()` reads (steps, sleep, exercise, HR, Cronometer nutrition, active/total calories), recovery score engine, and `HealthExerciseSession` bridge for openGym.
   - **Finance Alerts** — on-device Egypt debit/wallet parser and local EGP ledger.
 - **Tier-2 Declarative Extensions Hub:** Offline-validated JSON manifests (`ExtensionManifestValidator`) with SHA-256 checks, poison-key guards, and executable-field rejection (**zero dynamic DEX**).
 
@@ -94,9 +94,10 @@ Local-first Android companion hub for focused study, habit execution, grounded R
 - **Pure-Kotlin domain layer:** `core/domain/` contains zero `android.*` imports; `core/data/` isolates Room, DataStore, crypto, and backup codecs.
 - **Package & lock hygiene:** Integration packages live under `integration.*` (never `.int.*`). Curbox integration enforces an **immutable goal-lock boundary** — zero stop, pause, bypass, or disable controls exist anywhere in Habitat.
 - **Backup & network hardening:** `android:allowBackup="false"`, `android:usesCleartextTraffic="false"`, and zero secrets, keystores, or personal SMS fixtures committed to Git (enforced by `.gitignore`).
-- **12 Scoped Manifest Permissions** (zero `CAMERA`, zero `RECEIVE_SMS`, zero `WRITE_*` calendar/tasks/health, zero `READ_HEALTH_DATA_IN_BACKGROUND`, zero broad storage permissions):
+- **16 Scoped Manifest Permissions** (zero `CAMERA`, zero `RECEIVE_SMS`, zero `WRITE_*` health, zero Gmail OAuth/`GET_ACCOUNTS`, zero `READ_HEALTH_DATA_IN_BACKGROUND`, zero `READ_HEALTH_DATA_HISTORY`, zero `QUERY_ALL_PACKAGES`, zero broad storage permissions):
   - Normal install-time: `INTERNET` (opt-in HTTPS BYOK Gemini / Drive client only), `ACCESS_NETWORK_STATE` (Wi-Fi check for foreground LAN sync).
-  - Opt-in spoke permissions: `READ_CALENDAR`, `org.tasks.permission.READ_TASKS`, `com.ichi2.anki.permission.READ_WRITE_DATABASE` (required by AnkiDroid even for read-only queries; zero writes performed), optional `READ_SMS` (`android.hardware.telephony` marked `required="false"` for Wi-Fi tablets), and 6 read-only Health Connect permissions (`READ_STEPS`, `READ_SLEEP`, `READ_EXERCISE`, `READ_HEART_RATE`, `READ_NUTRITION`, `READ_TOTAL_CALORIES_BURNED`).
+  - Runtime notifications: `POST_NOTIFICATIONS` (Android 13+ Curbox tamper alerts, with graceful in-app queue fallback when denied).
+  - Opt-in spoke permissions: `READ_CALENDAR`, `WRITE_CALENDAR` (strictly opt-in; Habitat write toggle defaults OFF), `org.tasks.permission.READ_TASKS`, `org.tasks.permission.WRITE_TASKS` (strictly opt-in; Habitat write toggle defaults OFF), `com.ichi2.anki.permission.READ_WRITE_DATABASE` (required by AnkiDroid even for read-only queries; zero writes performed), optional `READ_SMS` (`android.hardware.telephony` marked `required="false"` for Wi-Fi tablets), and 7 read-only Health Connect permissions (`READ_STEPS`, `READ_SLEEP`, `READ_EXERCISE`, `READ_HEART_RATE`, `READ_NUTRITION`, `READ_ACTIVE_CALORIES_BURNED`, `READ_TOTAL_CALORIES_BURNED`).
   - Opt-in `NotificationListenerService` (`android:exported="false"`) gated by `BIND_NOTIFICATION_LISTENER_SERVICE`.
 
 ---

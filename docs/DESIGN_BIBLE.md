@@ -155,16 +155,16 @@ Executed **only after** Waves 1–11 engines and tests are verified:
 | --- | --- | --- | --- |
 | **0** | Baseline | Design Bible, Re-Import Guard & Read-Only Audit (`HabitatDatabase` v5; Curbox `FOCUS_GROUP_DETAILS` vs count-only standalone groups; `SkillTreeModels.kt` 3 branches / 12 nodes, no `Urge-Parry`/`Deep Current`) | `[x]` |
 | **1A** | Phase 1 — Cores | 29-Wave Doc Sync, De-Spaghetti Refactor & Typed `HabitatEventBus` Spine | `[x]` |
-| **1B** | Phase 1 — Cores | Time Bank & Customizable Anti-Bum Friction Core (rotating quotes, emojis, `"Am I choosing to be a bum?"`, consequences, Dev Lab hooks) | `[ ]` |
-| **1C** | Phase 1 — Cores | Integration Intro, Selectable Celebrations (**puppy/mascot vs. M3E burst**) & `SynergyRegistry` Core | `[ ]` |
+| **1B** | Phase 1 — Cores | Time Bank & Customizable Anti-Bum Friction Core (rotating quotes, emojis, `"Am I choosing to be a bum?"`, consequences, Dev Lab hooks) | `[x]` |
+| **1C** | Phase 1 — Cores | Integration Intro, Selectable Celebrations (**puppy/mascot vs. M3E burst**) & `SynergyRegistry` Core | `[x]` |
 | **2** | Phase 2 — Integrations | Curbox (`FOCUS_GROUP_DETAILS` hash watch + `onChanged("FOCUS_GROUPS")`, standalone counts/state only) | `[ ]` |
 | **3** | Phase 2 — Integrations | BYOK Gemini AI (`LocalSecretVault`, offline fallback, strict bounds) | `[ ]` |
 | **4** | Phase 2 — Integrations | Tasks.org (Read+Write) | `[ ]` |
-| **5** | Phase 2 — Integrations | Calendar (Read+Write + Movie `-1h/+1h` Auto-Pass) | `[ ]` |
-| **6** | Phase 2 — Integrations | AnkiDroid (Read-only + nested tree model) | `[ ]` |
-| **7** | Phase 2 — Integrations | Health Connect `1.1.0` (`getSdkStatus` fix, foreground-only reads) | `[ ]` |
-| **8** | Phase 2 — Integrations | openGym (Play Store/GitHub parity + SAF folder + HC bridge) | `[ ]` |
-| **9** | Phase 2 — Integrations | Egypt Finance Engine (paginated full inbox scan + BiDi fix) | `[ ]` |
+| **5** | Phase 2 — Integrations | Calendar (Read+Write + Movie `-1h/+1h` Auto-Pass) | `[x]` |
+| **6** | Phase 2 — Integrations | AnkiDroid (Read-only + nested tree model) | `[x]` |
+| **7** | Phase 2 — Integrations | Health Connect `1.1.0` (`getSdkStatus` fix, foreground-only reads) | `[x]` |
+| **8** | Phase 2 — Integrations | openGym (Play Store/GitHub parity + SAF folder + HC bridge) | `[x]` |
+| **9** | Phase 2 — Integrations | Egypt Finance Engine (EN/AR minor-unit parser, BiDi fix, `exported="true"` listener, `±5m` dedup & Cinema hook) | `[x]` |
 | **10A** | Phase 3 — RPG Engines | Shared RPG Core & Economy Spine (zero UI yet) | `[ ]` |
 | **10B** | Phase 3 — RPG Engines | 52-Boss / Acts / Mega Boss / JSON Story Pack Importer | `[ ]` |
 | **10C** | Phase 3 — RPG Engines | Procedural Dungeon Graph & Movement (synced tasks, zoom-out path log) | `[ ]` |
@@ -237,4 +237,250 @@ All findings below were verified directly against files on disk during Wave 0 (`
 - **Exported Room Schemas (`app/schemas/com.habitat.companion.v3.core.data.db.HabitatDatabase/`):** `2.json`, `4.json`, `5.json` (`HabitatDatabase` untouched at `version = 5`).
 - **`habitatv3://pair` LAN QR Sync Files (preserved untouched):** `MainActivity.kt`, `app/HabitatNavigationHost.kt` (wiring), `core/domain/sync/LanPairingModels.kt`, `core/data/sync/LanSyncCrypto.kt`, `core/data/sync/LanSyncMerger.kt`, `core/data/sync/LanSyncTransport.kt`, `core/data/sync/QrCodeRenderer.kt`, `feature/hub/LanSyncAndBackupSection.kt`, `feature/budget/HubScreen.kt`, `feature/hub/HubCategoryDetailScreen.kt`.
 - **Deferred Unreferenced `*Port.kt` Files (kept untouched for Waves 2–9):** `AnkiPort.kt`, `CalendarPort.kt`, `CurboxPort.kt`, `FinanceAlertsPort.kt`, `FitnessPort.kt`, `HealthConnectPort.kt`, `TasksPort.kt`.
+
+---
+
+## Appendix C — Wave 1B Finalized Economy & Friction Defaults
+
+- **Time Bank Economy (`core/domain/timebank/`):**
+  - Focus reward math: `<15m -> 0`, `25m -> +5m`, `50m -> +10m`, `90m -> +18m` (generic `1m per 5m` rounded down for `15..180m`).
+  - Rewards: AI Proof `+5m`, Anki S1 `+15m`, Anki S2 `+10m`, Boss Defeat `+45m`, Gold Exchange `30 Gold -> +10m`.
+  - Daily Category Caps (`00:00` local reset): `LABS = 30m`, `LECTURES = 20m`, `TASKS_MISC = 40m`, `ANKI = 25m` (`FOCUS`, `BOSS`, `GOLD_EXCHANGE` uncapped by category caps).
+  - Weekend default: `FRIDAY` & `SATURDAY` (Egypt Fri–Sat; configurable for users abroad). Hard cap: `1` auto free weekend + max `1` earned extra/week.
+  - Free Weekday Pass: max `2/month` (blocked during exam week, incomplete weekly required tasks, active rule-break cooldown, weekend/already active, or active override debt).
+  - Early Re-Lock Refund: whole unused minutes returned (`10m` started, re-locked at `60s` → `+9m`; `10m+` → `0m`; backwards clock skew clamped; no double refund).
+- **Anti-Bum Friction Core (`core/domain/friction/`):**
+  - Minimum countdown floor: hard `20s` breathing countdown (lowering below 20s is clamped and classified `SEVERE`).
+  - Consequences: `24h` default cap-raise / rule-loosening cooldown, `15m` default `OVERRIDE_DEBT`, `25` suggested RPG Gold penalty emitted via event bus for Wave 10A, permanent `rule_break_records` audit ledger.
+  - Built-in editable quote pools (with fallback safety nets so pools can never be emptied):
+    - `GATE_REALITY_CHECK`: **15** distinct quotes with emojis.
+    - `TYPED_VERIFIER`: **5** rotating confessions led by **`"Am I choosing to be a bum?"`**.
+    - `CURBOX_TAMPER_CALLOUT`: **5** distinct blunt callouts led by `"What the fuck are you doing? Why are you being a bum?"`.
+- **Persistence (`HabitatDatabase` v5 → v6, `MIGRATION_5_6`, `6.json`):**
+  - Added `time_bank_entries`, `active_bum_sessions`, `free_weekday_passes`, `friction_quotes`, `rule_break_records`, and `friction_cooldowns` (zero `fallbackToDestructiveMigration()`).
+  - Additive optional fields added to `HabitatBackupDto` preserving `schemaVersion = 1` backward compatibility and poison-key guard.
+- **Headless Dev Lab (`app/HabitatDevLabController.kt`):** Guarded by `devLabEnabled` (defaults `false`); synthetic rows marked `isSyntheticDev = true` and cleared selectively.
+
+---
+
+## Appendix D — Wave 1C Finalized Onboarding, Celebrations & SynergyRegistry Contracts
+
+- **`HabitatModuleId` (11 modules — `core/domain/onboarding/OnboardingModels.kt`):**
+  - Default **ON** (`defaultEnabledInSetup = true`): **`CURBOX`**, **`GEMINI_AI`**.
+  - Default **OFF** (`defaultEnabledInSetup = false`): `TASKS_ORG`, `CALENDAR`, `ANKI_DROID`, `HEALTH_CONNECT`, `OPEN_GYM`, `FINANCE_ALERTS`, `LAN_SYNC`, `RPG_ENGINE`, `GAMBLING_STAKES`.
+  - Bridges 1:1 with Tier-1 `IntegrationId` via `toIntegrationIdOrNull()`, `fromIntegrationId()`, and `fromEventId(raw)` (zero duplicate Tier-1 spoke enums).
+- **`IntegrationIntroCatalog`:** 11 complete, honest `IntegrationIntroSpec` entries grounded strictly in verified capabilities (Anki read-only, Calendar zero Gmail OAuth, openGym Play Store + GitHub parity, Curbox `FOCUS_GROUP_DETAILS` exact hash vs standalone counts-only).
+- **`CelebrationStyle` (toggleable):** `EXPRESSIVE_MASCOT` (default — cute animated puppy/badge) and `ABSTRACT_M3E_BURST` (icon/relic/confetti burst).
+- **`CelebrationEventKind`:** `INTEGRATION_ACTIVATED`, `SYNERGY_UNLOCKED`, `BOSS_DEFEATED`, `RELIC_CHEST_OPENED`, `RELIC_FORGED`, `GAMBLING_JACKPOT`, `WRAPPED_MILESTONE`.
+- **`ActivationSimulationPlan`:** 4 honest local steps (~`1,600ms` total, cancellable, zero fake MB/DEX downloads); collapses to 1 instant step when `reducedMotionEnabled == true`.
+- **`SynergyId` (7 synergies — `core/domain/synergy/`):**
+  1. `ANKI_REVIEW_SHIELD_AND_RECALL_CHAIN` (`ANKI_DROID`, `CALENDAR`, `RPG_ENGINE`)
+  2. `FITNESS_RECOVERY_COMBAT_LOOP` (`OPEN_GYM`, `HEALTH_CONNECT`, `RPG_ENGINE`)
+  3. `FINANCE_BUDGET_DIVIDEND_AND_CINEMA` (`FINANCE_ALERTS`, `CALENDAR`; enhanced by `RPG_ENGINE`)
+  4. `EXAM_WEEK_AUTO_LOCKDOWN` (`CALENDAR`, `CURBOX`; enhanced by `RPG_ENGINE`)
+  5. `VOICE_TO_PROOF_PIPELINE` (`GEMINI_AI`, `TASKS_ORG`, `CALENDAR`, `CURBOX`)
+  6. `SENSOR_AND_WAR_ROOM_SPLIT` (`LAN_SYNC`; enhanced by `HEALTH_CONNECT`, `FINANCE_ALERTS`, `RPG_ENGINE`)
+  7. `SYNERGY_DISCOVERY_AND_INFOGRAPHIC` (`CURBOX`, `GEMINI_AI` — active on default setup)
+- **Persistence & Coordination:** Isolated `habitat_onboarding` DataStore (`DataStoreOnboardingRepository`, keeping Room untouched at **`version = 6`**), process-scoped `HabitatOnboardingCoordinator` (loop-free `IntegrationActivated` → `SynergyUnlocked`), additive optional `onboardingState: OnboardingBackupDto? = null` (`schemaVersion = 1` preserved), and Dev Lab hooks (`simulateIntegrationIntro`, `simulateIntegrationCelebration`, `simulateSynergyCelebration`, `simulateRpgCelebration`).
+
+---
+
+## Appendix E — Wave 2 Finalized Curbox AIDL v7 & Tamper Watcher Contract
+
+- **Verified AIDL v7 Surface (`CurboxContract.kt`, `AndroidCurboxGateway.kt`):**
+  - Permitted queries (all string-typed JSON): `FOCUS_ACTIVE`, `SCREENTIME_TODAY`, `REELS_TODAY`.
+  - Permitted lists (typed JSON): `FOCUS_GROUPS`, `FOCUS_GROUP_DETAILS` (v7+ with sorted `packages` and `websites` arrays), `APP_BLOCKER_GROUPS`, `KEYWORD_GROUPS`, `GRAYSCALE_GROUPS`, and `STATUS`.
+  - Permitted listener events (`ICurboxListener.onChanged`, v6+/v7+): `"FOCUS"` and `"FOCUS_GROUPS"`, debounced by `500ms` with safe `ServiceConnection` and `RemoteException`/`DeadObjectException` handling.
+  - Permitted command: **`START_FOCUS` only** (optional `ends_at` v4+). `CurboxContract.requirePermittedCommand()` throws `SecurityException` for every forbidden command (`SAVE_FOCUS_GROUP`, `DELETE_FOCUS_GROUP`, `STOP_FOCUS`, blocker toggles, DND, unlock condition commands, `HOST_COMPANION`).
+  - Dormant `integration/curbox/CurboxPort.kt` deleted.
+- **Honest Tamper Detection (`core/domain/curbox/CurboxTamperEngine.kt`):**
+  - Deterministic, order-invariant SHA-256 `computeGroupHash()`.
+  - Focus groups with v7 `FOCUS_GROUP_DETAILS` report exact removed/added packages and websites (`exactDiffAvailable = true`).
+  - Older Curbox builds (`< v7`) and standalone groups (`APP_BLOCKER`, `KEYWORD`, `GRAYSCALE`) report counts/active-state changes only (`exactDiffAvailable = false`) — zero fabricated item names.
+  - Initial baseline (`null`) and package switches (`neth.iecal.curbox` ↔ `neth.iecal.curbox.debug`) silently reset baseline without false alerts.
+  - `alertOnAdditions = false` by default; early focus lock exit past a `60s` grace window emits `ACTIVE_FOCUS_ENDED_EARLY_SUSPECT`.
+  - Baseline reset requires passing the Anti-Bum Friction Gate for `MODIFY_CURBOX_ALLOWLIST_SETTINGS`.
+  - Disabling the Curbox check routes through `HabitatSpokeCoordinator.requestDisableCurboxCheck()` (`DISABLE_SPOKE` friction gate).
+- **Persistence, Notifications & Permissions:**
+  - Dedicated **`habitat_curbox`** DataStore (`DataStoreCurboxPreferencesStore`) keeps `HabitatDatabase` frozen at **`version = 6`** (`6.json` untouched).
+  - Manifest adds **`android.permission.POST_NOTIFICATIONS`** only (`12 -> 13`), guarded at runtime on Android 13+ with graceful in-app alert queue fallback if denied. Zero `QUERY_ALL_PACKAGES`.
+  - Background limitation: Android restricts persistent background service binds for non-FGS companion apps, so `ICurboxListener` binds during active/foreground lifecycle and `checkNow()` reconciles on foreground Curbox syncs.
+  - Pure-JVM `CurboxJsonParser` uses `kotlinx.serialization.json` (`148/148` unit tests green).
+
+---
+
+## Appendix F — Wave 3 Finalized BYOK Gemini AI & Voice Task Contract
+
+- **Configurable Model Presets (`core/domain/ai/AiConfigModels.kt`, zero `gemini-2.5-*` defaults):**
+  - Default: **`gemini-3.5-flash-lite`** (fast structured multimodal verification).
+  - Presets: **`gemini-3.8-flash`** (harder reasoning / exam gap filling) and **`gemini-4-hydrogen`** (thinking-enabled Gemini 4; `maxOutputTokens >= 2048` accounts for thinking tokens).
+  - Custom model IDs supported with path-injection sanitization; HTTP `404` surfaces `MODEL_DEPRECATED_OR_404` explicitly without silently swapping the user's selected model.
+- **Vault & Transport Security:**
+  - API key lives strictly inside `LocalSecretVault` (`AndroidKeyStore` AES-256-GCM, `noBackupFilesDir`, atomic temp-file write, excluded from backups & LAN sync).
+  - Outbound calls hit `https://generativelanguage.googleapis.com/v1beta/models/{modelId}:generateContent` strictly via **`x-goog-api-key`** header (`instanceFollowRedirects = false`, zero `?key=` query params).
+  - Every HTTP/network error string is scrubbed via `AiKeyRedactor.sanitizeErrorMessage()`.
+- **Strict Study Proof & 10-Min Offline Grace Queue:**
+  - Anti-duplicate SHA-256 check rejects reused images over a 24h / 50-proof rolling window before any network call.
+  - Zero silent auto-pass: `FAIL`, `DEFERRED_GRACE_WINDOW`, offline/timeout, HTTP `401/403/404/429/5xx`, missing key, `MAX_TOKENS`, `SAFETY_BLOCKED`, or missing `reason` **always pay `0m`**.
+  - Queued photo metadata lives in **`habitat_ai`** DataStore (`DataStoreAiPreferencesStore`, keeping Room frozen at **`version = 6`**) while compressed image bytes live in `cacheDir/habitat_proof_drafts/` (auto-deleted on `PASS`, `FAIL`, or 10-minute expiry).
+- **Non-Study, Voice & Exam Gap Contracts (Wave 4/5 Ready):**
+  - `NonStudyEstimator`: 8 presets first, hard AI clamps (`5..240m` duration, `0..15m` reward), offline fallback.
+  - `VoiceTaskParserModels` / `VoiceTaskValidator`: max `12` tasks/batch, preserves `proofContextTag` for Study Proof, ISO hint check, offline basic delimiter splitter.
+  - `SpeechRecognizerIntentHelper`: delegates capture via `RecognizerIntent.ACTION_RECOGNIZE_SPEECH` (**zero `RECORD_AUDIO`**; manifest remains **`13`** permissions).
+  - `ExamGapFillerValidator`: validates ISO dates, caps at `20` items, marks offline placeholders `needsManualConfirmation = true`.
+  - Disabling AI Proof routes through `HabitatSpokeCoordinator.requestDisableAiProofCheck()` (`FrictionRuleId.DISABLE_AI_PROOF`, `SEVERE` gate).
+  - Test baseline: **`158/158`** unit tests passing.
+
+---
+
+## Appendix G — Wave 4 Finalized Tasks.org Opt-In Read+Write Contract
+
+- **Verified Provider Surface (`integration/tasks/TasksContract.kt`, `AndroidTasksGateway.kt`):**
+  - Authority & Package: `org.tasks` / `content://org.tasks.opentasks/tasks` (`list` URI: `tasklists`).
+  - Core baseline columns: `_id`, `title`, `status` (`STATUS_NEEDS_ACTION = 0`, `STATUS_COMPLETED = 2`), `due`.
+  - Optional OpenTasks columns (`_uid`, `list_id`, `description`, `priority`, `rrule`, `completed`, `deleted`, `last_modified`) read defensively via `projection = null` and `getColumnIndex(col) >= 0` so schema drift across Tasks.org builds never crashes.
+  - Lazy `Uri` initialization keeps `TasksContract` constants and RRULE helpers pure-JVM testable.
+  - Dormant `integration/tasks/TasksPort.kt` deleted; `pullReadOnlyTasks()` preserved for existing callers (`Slice3SpokesTest`, `TodaySpokeCards`).
+- **Opt-In Write Safety & Permissions:**
+  - Manifest adds **`org.tasks.permission.WRITE_TASKS`** only (`13 -> 14`).
+  - **`writeEnabled` in `habitat_tasks` DataStore defaults strictly to `false`**: even when Android grants `WRITE_TASKS`, zero inserts/updates occur unless the user explicitly enables write mode (`READ_WRITE_DISABLED_BY_USER` vs. `READ_WRITE_READY`).
+  - When STT tasks arrive while write mode is OFF, denied, or Tasks.org is absent, they persist safely in `pendingLocalSttTasks` and merge cleanly into `GroupedTasksSnapshot` without duplicating once synced (matched via SHA-256 `idempotencyKey`).
+- **Pure-Kotlin Domain (`core/domain/tasks/`):**
+  - Separates `DAILY_HABIT`, `RECURRING_TASK`, `GOAL_HIGH_LEVERAGE`, and `ONE_OFF_TASK` (explicit `taskKindOverride` always wins).
+  - Defaults to Egypt **Fri–Sat** weekend (`WEEKDAYS` → `MO,TU,WE,TH,SU`, `WEEKENDS` → `FR,SA`); accepts custom `weekendDays`.
+  - Midnight daily-reset rollover (`evaluateDailyResets`) flips `isCompletedToday` → `false` for `DAILY_HABIT` items while preserving historical `completedEpochMs` and leaving non-habits completed.
+  - Bridges directly into Wave 3 (`buildStudyProofRequest`, preserving exact title and `proofContextTag` with `listName` fallback) and carries `calendarStartIsoHint` / `calendarDurationMinutes` forward for Wave 5 (Calendar).
+  - Disabling Tasks routes through `HabitatSpokeCoordinator.requestDisableTasksSpokeCheck()` (`DISABLE_SPOKE` friction gate).
+- **Persistence & Verification:**
+  - Isolated **`habitat_tasks`** DataStore (`DataStoreTasksPreferencesStore`) keeps `HabitatDatabase` frozen at **`version = 6`** (`6.json` untouched).
+  - Test baseline: **`167/167`** unit tests passing.
+
+---
+
+## Appendix H — Wave 5 Finalized Calendar Opt-In Read+Write, Exam Detector & Auto-Pass Contract
+
+- **Verified Provider Surface (`integration/calendar/CalendarContractConstants.kt`, `AndroidCalendarGateway.kt`):**
+  - Uses `CalendarContract.Instances` (`[now - 7d, now + 60d]`) for reads so **recurring lectures/exams expand accurately**, `CalendarContract.Calendars` for visibility/writable discovery (`CALENDAR_ACCESS_LEVEL >= 500`), and `CalendarContract.Events` strictly for opt-in writes.
+  - Lazy `Uri` initialization keeps constants pure-JVM testable; defensive `getColumnIndex >= 0` guards all cursor reads.
+  - Dormant `integration/calendar/CalendarPort.kt` deleted; `fetchTodayAgenda()` preserved for existing callers (`Slice3SpokesTest`).
+- **Privacy, Zero Gmail OAuth & Opt-In Write Safety:**
+  - Manifest adds **`android.permission.WRITE_CALENDAR`** only (`14 -> 15`). Zero Gmail OAuth, zero `GET_ACCOUNTS`, zero `QUERY_ALL_PACKAGES`, zero network calls.
+  - **`writeEnabled` in `habitat_calendar` DataStore defaults strictly to `false`**: even if Android grants `WRITE_CALENDAR`, writes return `SkippedWriteDisabled` and fall back into `localScheduledBlocks`.
+  - Write dedup checks `[habitat:task=<taskKey>]` tags and matching normalized title + start ±5m before inserting.
+- **Pure-Kotlin Domain & File Parser (`core/domain/calendar/`):**
+  - `CalendarDomainEngine`: cross-calendar dedup (±5m / `sourceUid` / `habitatTaskKey`), editable exam/auto-pass/negation keywords, exam-week detection (`[today, today+7d]`, module codes like `NEU205`/`PAT210`) mapped to Wave 3's `KnownExamModule`, and `planEventFromTask` consuming Wave 4 hints (clamped `15..240m`, default `45m`).
+  - **`-1h / +1h` Movie / Booking Auto-Pass:** Expands `[eventStart - 60m, eventEnd + 60m]` with strict safety filters — skips `isAllDay`, `isCancelledOrDeclined`, negated titles (`cancelled`/`refunded`/`watch later`), and overly long events (`> 6h` movie/booking, `> 16h` transit).
+  - `ExamScheduleFileParser`: pure-JVM `.ics` (RFC-5545 folded lines, UTC `Z`, `VALUE=DATE`, skips `STATUS:CANCELLED`), `.csv` (quoted commas), and `.json` array parser, capped at `100` entries and never throwing on malformed input.
+- **Coordination & Persistence:**
+  - Isolated **`habitat_calendar`** DataStore keeps `HabitatDatabase` frozen at **`version = 6`** (`6.json` untouched).
+  - Thin `CalendarSyncCoordinator` dedups `ExamWindowChanged` & `MovieWindowDetected` emissions (bounded `100`-key rolling set) and isolates Dev Lab simulations so `HabitatSpokeCoordinator` & `HabitatDevLabController` stay concise.
+  - Disabling Calendar routes through `HabitatSpokeCoordinator.requestDisableCalendarSpokeCheck()` (`DISABLE_SPOKE`).
+  - Test baseline: **`180/180`** unit tests passing.
+
+---
+
+## Appendix I — Wave 6 Finalized Strictly Read-Only AnkiDroid Contract
+
+- **Verified Read-Only Contract (`integration/anki/AnkiContractConstants.kt`, `AndroidAnkiGateway.kt`):**
+  - Aligned verbatim with vendored `com.ichi2.anki.HabitatFlashCardsContract` (`FlashCardsContractSubset.kt`).
+  - Uses lazy `Uri` initialization for pure-JVM testability:
+    - `DECKS_ALL_URI` = `content://com.ichi2.anki.flashcards/decks` (`deck_id`, `deck_name`, `deck_count` JSONArray `[learn, review, new]`).
+    - `CARDS_URI` = `content://com.ichi2.anki.flashcards/cards` (`deck_id`, `reps`).
+  - AnkiDroid exposes only one permission string: `com.ichi2.anki.permission.READ_WRITE_DATABASE` (**zero new manifest permissions**; total stays **`15`**).
+  - **Strictly Read-Only Guardrail:** Only `contentResolver.query(...)` is called anywhere in `integration/anki/`; zero `insert`, `update`, `delete`, or `bulkInsert` calls exist. Dormant `integration/anki/AnkiPort.kt` deleted.
+- **Zero-Fabrication `reviewedToday` Baseline Delta:**
+  - Because `FlashCardsContract` provides cumulative lifetime `Card.REPS` and no `revlog` / `reviewed_today` column, `AndroidAnkiGateway.readDeckRows()` derives `reviewedToday` strictly from increases over the day's first persisted `Card.REPS` baseline stored in `habitat_anki` DataStore (`dailyBaselineDateIso` + `dailyBaselineRepsByDeckId`).
+- **Nested `::` Deck Tree & Tracking Defaults (`core/domain/anki/AnkiDeckTreeBuilder.kt`):**
+  - Arbitrary `::` nesting with canonical path normalization and implicit parent nodes (`deckId = null`).
+  - **All decks unchecked by default** (`AnkiTrackingConfig`). Group tracking uses boundary-safe `prefix::` matching (`isPathInGroup`), exact non-double-counted rollups, and top-most root target summation.
+  - Exam-module matching uses token boundaries `(?<![A-Z0-9])CODE(?![A-Z0-9])` against Calendar's `lastExamModuleCodes`, exposing `reviewShieldReady` for Wave 11 synergy glue.
+- **Two-Stage Payout & Crash-Safe Idempotency (`core/domain/anki/AnkiStagePayoutEngine.kt`, `AnkiSyncCoordinator.kt`):**
+  - Target presets: `25` / `50` (default) / `100` / `150`.
+  - Stage 1 (`+15m`, `anki:<date>:s1`) and Stage 2 (`+10m`, `anki:<date>:s2`), daily cap `25m`.
+  - Anti-cheat zero-review guard blocks payout when `reviewedToday == 0`. Small-backlog fairness handles `totalWorkload in 1 until configuredTarget`.
+  - Double-checked idempotency checks BOTH `habitat_anki` DataStore stage markers AND `timeBankRepository.observeEntries()` `referenceId` so repeat syncs or crashes never double-credit or re-emit `AnkiStageCleared`.
+- **Persistence & Test Baseline:**
+  - Isolated **`habitat_anki`** DataStore keeps `HabitatDatabase` frozen at **`version = 6`** (`6.json` untouched).
+  - Thin `AnkiSyncCoordinator` isolates bus dedup, payouts, and Dev Lab simulations from `HabitatSpokeCoordinator` (`550`) and `HabitatDevLabController` (`598`).
+  - Test baseline: **`190/190`** unit tests passing.
+
+---
+
+## Appendix J — Wave 7 Finalized Strictly Read-Only Health Connect Contract
+
+- **SDK & Availability Fix (`integration/ExternalAppLauncher.kt`, `core/domain/health/HealthAvailabilityResolver.kt`):**
+  - Uses installed **`androidx.health.connect:connect-client:1.1.0`** (`gradle/libs.versions.toml`, unchanged).
+  - Replaced hardcoded `com.google.android.apps.healthdata` `isInstalled()` / launch checks with `HealthConnectClient.getSdkStatus(context)` mapped via `HealthAvailabilityResolver`:
+    - Android 14+ (`sdkInt >= 34`) `AVAILABLE` / `UPDATE_REQUIRED` → `OPEN_HEALTH_CONNECT_SETTINGS` (never false "App Missing").
+    - Android < 14 (`sdkInt < 34`) `UPDATE_REQUIRED` → `OPEN_PLAY_STORE_UPDATE` (only place `LEGACY_PLAY_STORE_PACKAGE` is used).
+    - `UNAVAILABLE` → `SHOW_UNAVAILABLE`.
+- **Strictly Read-Only Aggregate Strategy & Permissions (`AndroidManifest.xml`, `AndroidHealthConnectGateway.kt`):**
+  - Added **`android.permission.health.READ_ACTIVE_CALORIES_BURNED`** only (**`15 -> 16`** total `<uses-permission>`). Existing `HealthConnectRationaleActivity` (`ACTION_SHOW_PERMISSIONS_RATIONALE`) and `ViewPermissionUsageActivity` alias (`VIEW_PERMISSION_USAGE`) kept intact.
+  - Zero `WRITE_*` Health permissions, zero `READ_HEALTH_DATA_IN_BACKGROUND`, zero `READ_HEALTH_DATA_HISTORY`, zero `QUERY_ALL_PACKAGES`, and **zero** `insertRecords()`/`updateRecords()`/`deleteRecords()` calls anywhere in `integration/healthconnect/`. Dormant `HealthConnectPort.kt` deleted.
+  - Uses `HealthConnectClient.aggregate(...)` for `StepsRecord.COUNT_TOTAL`, `ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL`, `TotalCaloriesBurnedRecord.ENERGY_TOTAL`, `SleepSessionRecord.SLEEP_DURATION_TOTAL`, and `HeartRateRecord.BPM_AVG` to prevent Watch + phone double-counting.
+  - Uses `readRecords(...)` for `NutritionRecord` (recording `metadata.dataOrigin.packageName` for Cronometer detection) and `ExerciseSessionRecord`, tolerating partial permissions cleanly (`PARTIAL_PERMISSIONS` vs `ALL_GRANTED`).
+- **Recovery Score, Cronometer Targets & Wave 8 Bridge (`core/domain/health/`):**
+  - `HealthTargetsConfig` user-editable defaults (not medical prescriptions): `8,000` steps, `420m` sleep, `2,600` kcal (`0` disables), `140g` protein (`0` disables), `cronometerRequireBothCaloriesAndProtein = true`, `calorieToleranceRatio = 0.90`.
+  - `HealthRecoveryEngine.evaluateProgress()` re-normalizes weighted `recoveryScore` (`0..100`: sleep `35`, nutrition `30`, steps `25`, workout/active `10`) across available active signals only; returns `NO_DATA` on zero-signal/ungranted days.
+  - Emits `HealthSnapshotSynced` (SHA-256 diff-key deduped) and `CronometerTargetReached` strictly once per local day; **zero automatic Time Bank inflation in Wave 7** (reserved for Waves 10A/11).
+  - **Wave 8 `openGym` Bridge:** `HealthExerciseSession` records (rolling 14-day store via `HealthConnectSyncCoordinator.getRecentExerciseSessions()`) plus `HealthRecoveryEngine.deduplicateExerciseSessions()` (`±5m` overlap merge preserving richest title/calories and `mergedSourcePackages`).
+- **Persistence & Test Baseline:**
+  - Isolated **`habitat_health`** DataStore keeps `HabitatDatabase` frozen at **`version = 6`** (`6.json` untouched), storing targets, rolling 90-day history, 14-day exercises, and dedup markers.
+  - Thin `HealthConnectSyncCoordinator` isolates bus dedup and Dev Lab hooks from `HabitatSpokeCoordinator` (`561`) and `HabitatDevLabController` (`625`).
+  - Test baseline: **`201/201`** unit tests passing.
+
+---
+
+## Appendix K — Wave 8 Finalized Zero-Permission openGym Contract
+
+- **Verified Export Formats & Reference (`docs/reference/opengym/docs/MOBILE.md`, `INTEGRATIONS.md`):**
+  - Auto-backup JSON (`Documents/openGym/opengym-backup-YYYY-MM-DD.json` or custom SAF folder) supporting wrapper containers (`workouts`, `history`, `data.workouts`, `state.workouts`, `workout`), top-level arrays `[...]`, and single workout objects with `kg`/`lb` conversion.
+  - Spreadsheet CSV export (quoted-comma safe, grouped by `(localDateIso, title)`, skips malformed numeric rows into `skippedMalformedRows`).
+  - Binary/SQLite `.db` magic bytes and payloads `> 5 MB` return `UNSUPPORTED` safely without crashing; capped at `500` sessions per import.
+- **Distribution Parity (`integration/fitness/FitnessContractConstants.kt`, `ExternalAppLauncher.kt`):**
+  - Upstream docs record bundle ID `ch.opengym.app` (GitHub APK `https://github.com/DuarteSantos8/openGym/releases/latest`, web `https://opengym.ch`, and Play Store build sharing the same signing key).
+  - Discovery checks `listOf("ch.opengym.app", "com.opengym", "io.opengym")` via `resolveInstalledOpenGymPackage()` with zero `QUERY_ALL_PACKAGES`.
+  - Dormant `integration/fitness/FitnessPort.kt` deleted.
+- **Epley e1RM, PR Baseline & Cross-Source Merge (`core/domain/fitness/FitnessDomainEngine.kt`):**
+  - Warmup sets are excluded from working set counts, total volume (`kg`), and PR detection.
+  - Epley e1RM formula: `weightKg` when `reps == 1`, `0.0` when `weightKg <= 0 || reps <= 0`, else `weightKg * (1.0 + min(reps, 30) / 30.0)`.
+  - **PR baseline rule:** First logged working set for an unseen exercise silently seeds `ExerciseBestRecord` (no false PR spam on historical imports); strict improvements over a positive baseline emit `PersonalRecordHit` (`MAX_WEIGHT_KG`, `ESTIMATED_1RM_KG`, `MAX_SINGLE_SET_VOLUME_KG`).
+  - **Wave 7 Health Connect Merge:** Maps `OpenGymWorkoutSession` → `HealthExerciseSession`, delegates overlap detection (`±5m`) directly to `HealthRecoveryEngine.deduplicateExerciseSessions()`, and re-attaches rich `openGym` sets/volume/title while keeping all `mergedSourcePackages`.
+- **Persistence, Permissions & Test Baseline:**
+  - **ZERO new manifest permissions** (`OPEN_DOCUMENT` / `OPEN_DOCUMENT_TREE` SAF only; total stays **`16`**; zero `READ_EXTERNAL_STORAGE` / `MANAGE_EXTERNAL_STORAGE` / `QUERY_ALL_PACKAGES`).
+  - Isolated **`habitat_fitness`** DataStore persists SAF URI, channel/package, bounded `100`-hash SHA-256 ring, `365`-workout history, PR bests, and bounded `300`-key emitted PR ring; Room stays frozen at **`version = 6`** (`6.json` untouched).
+  - Thin `FitnessSyncCoordinator` preserves Wave 1A active-boss targeting compatibility via `WorkoutBossDamageSummary` + `HabitatSpokeCoordinator.importOpenGymFromUri()` with zero automatic Time Bank inflation.
+  - Test baseline: **`211/211`** unit tests passing.
+
+---
+
+## Appendix L — Wave 9 Finalized On-Device Egypt Finance Alerts Contract
+
+- **Manifest & Opt-In Privacy Contract (`AndroidManifest.xml`, `integration/financealerts/`):**
+  - `FinanceAlertNotificationListenerService` updated from `android:exported="false"` → **`android:exported="true"`** while strictly preserving **`android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"`** for Android 12+ OS-only binding.
+  - **ZERO new `<uses-permission>` entries** (total remains **`16`**; existing `READ_SMS` remains optional and **zero `RECEIVE_SMS`**, **zero `QUERY_ALL_PACKAGES`**).
+  - Notification-listener-first: `FinanceBudgetConfig.smsScanEnabled` strictly defaults to **`false`**; `AndroidFinanceSmsScanner` only queries `Telephony.Sms.Inbox` when opted in **and** `READ_SMS` is granted.
+  - **Zero raw text retention or logging:** Notification extras and SMS cursor strings are parsed strictly in memory and discarded immediately; zero IBANs, phone numbers, card tails, OTP codes, or raw bodies enter DataStore, Room, backups, `HabitatEventBus`, or Logcat.
+  - **Zero network / cloud calls** in `integration/financealerts/`.
+  - Deleted dormant `integration/financealerts/FinanceAlertsPort.kt` (**7/7** `*Port.kt` interfaces now removed across `integration/*`).
+- **Pure-Kotlin EN/AR Minor-Unit Parser (`core/domain/finance/FinanceAlertParser.kt`):**
+  - Strips BiDi/Unicode isolate controls (`\u200E`, `\u200F`, `\u202A`–`\u202E`, `\u2066`–`\u2069`, `\uFEFF`) and normalizes Arabic-Indic digits (`٠-٩`, `۰-۹`, `٫`, `٬`).
+  - Hard-skips OTP / verification / `كود` / `رمز` / `تحقق` / 3DS, declined/failed, insufficient-balance, and promotional noise **before** amount extraction; skips balance-only notices only when no transaction verb is present (so purchase alerts with trailing available balance still parse).
+  - Parses `EGP`, `USD`, `SAR`, `EUR`, and `AED` strictly into `Long` minor units via `BigDecimal` (zero `Double`/`Float` money math; `1 EGP = 100L`; max sanity cap `100_000_000_00L`).
+  - Sanitizes `sanitizedMerchantLabel` (strips `PAYMOB-`, IBANs, card tails, ref numbers, phones, 4+ digit runs; max 48 chars) and builds opaque `SHA-256` `fingerprintSha256` over 5-minute bucket + currency + exact `amountMinor` + direction + normalized merchant token.
+- **Cross-Source Dedup, Budget Engine & Cinema Cross-Check (`FinanceBudgetAndDedupEngine.kt`):**
+  - Merges overlapping Notification + SMS alerts matching exact `amountMinor`, `currencyCode`, and `direction` within **`±5m`** (`mergedSources = {NOTIFICATION, SMS}`), keeping distinct transactions >5m apart separate.
+  - Isolates non-primary currencies in `foreignCurrencySpendMinor`, excludes `TRANSFER_INTERNAL` from spend/income, subtracts `REFUND_REVERSAL` from gross spend (`netSpend >= 0L`), and computes `dividendEligible` strictly when a cap `> 0L` is configured and net spend stays `<= cap` (hook for Wave 11 Synergy #3).
+  - Links `EXPENSE` transactions within `±2h` of Wave 5 `AutoPassWindow`s (`linkedAutoPassWindowKey`, upgrading `UNCATEGORIZED` → `CINEMA_ENTERTAINMENT`).
+- **Persistence & Test Baseline:**
+  - Isolated **`habitat_finance`** DataStore keeps `HabitatDatabase` frozen at **`version = 6`** (`6.json` untouched), storing config, bounded `500`-tx sanitized ledger, bounded `500`-key fingerprint ring, and cursors while preserving Wave 1A `FinanceSmsScanResult` and Room ledger compatibility.
+  - Thin `FinanceAlertsSyncCoordinator` isolates ingestion, dedup, `AutoPassWindow` linking, and Dev Lab simulations from `HabitatSpokeCoordinator` (`601`) and `HabitatDevLabController` (`675`).
+  - Test baseline: **`222/222`** unit tests passing (Phase 2 Integrations **Waves 2–9** complete).
+
+
+
+
+
+
+
 

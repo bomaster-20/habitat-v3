@@ -44,4 +44,17 @@ interface AppPreferencesRepository {
 
     val seenPairingNonces: Flow<Set<String>>
     suspend fun addSeenPairingNonce(nonce: String)
+
+    // Wave 1B Time Bank, Anti-Bum Friction config & Dev Lab flag (defaults OFF).
+    val timeBankConfig: Flow<com.habitat.companion.v3.core.domain.timebank.TimeBankConfig>
+    suspend fun setTimeBankConfig(config: com.habitat.companion.v3.core.domain.timebank.TimeBankConfig)
+
+    val warningDisplayConfig: Flow<com.habitat.companion.v3.core.domain.friction.WarningDisplayConfig>
+    suspend fun setWarningDisplayConfig(config: com.habitat.companion.v3.core.domain.friction.WarningDisplayConfig)
+
+    val frictionConsequencePolicy: Flow<com.habitat.companion.v3.core.domain.friction.FrictionConsequencePolicy>
+    suspend fun setFrictionConsequencePolicy(policy: com.habitat.companion.v3.core.domain.friction.FrictionConsequencePolicy)
+
+    val devLabEnabled: Flow<Boolean>
+    suspend fun setDevLabEnabled(enabled: Boolean)
 }

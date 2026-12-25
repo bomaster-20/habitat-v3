@@ -6,14 +6,20 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.habitat.companion.v3.core.data.backup.TimeBankConfigBackupDto
+import com.habitat.companion.v3.core.data.backup.WarningDisplayConfigBackupDto
 import com.habitat.companion.v3.core.data.ui.HabitatUiConfigCodec
 import com.habitat.companion.v3.core.domain.ai.TaskRewardEngine
+import com.habitat.companion.v3.core.domain.friction.FrictionConsequencePolicy
+import com.habitat.companion.v3.core.domain.friction.WarningDisplayConfig
 import com.habitat.companion.v3.core.domain.model.IntegrationId
 import com.habitat.companion.v3.core.domain.model.ThemeMode
+import com.habitat.companion.v3.core.domain.timebank.TimeBankConfig
 import com.habitat.companion.v3.core.domain.ui.HabitatUiConfig
 import com.habitat.companion.v3.core.domain.ui.ThemePaletteMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
 
 private val Context.habitatSlice0DataStore by preferencesDataStore(name = "habitat_v3_preferences")
 
@@ -34,6 +40,10 @@ class DataStoreAppPreferencesRepository(
         val LOCAL_DEVICE_ID = stringPreferencesKey("lan_local_device_id")
         val PAIRED_DEVICES_JSON = stringPreferencesKey("lan_paired_devices_json")
         val SEEN_PAIRING_NONCES = stringSetPreferencesKey("lan_seen_pairing_nonces")
+        val TIME_BANK_CONFIG_JSON = stringPreferencesKey("time_bank_config_json")
+        val WARNING_DISPLAY_CONFIG_JSON = stringPreferencesKey("warning_display_config_json")
+        val FRICTION_CONSEQUENCE_POLICY_JSON = stringPreferencesKey("friction_consequence_policy_json")
+        val DEV_LAB_ENABLED = booleanPreferencesKey("dev_lab_enabled")
     }
 
     override val themeMode: Flow<ThemeMode> = context.habitatSlice0DataStore.data.map { prefs ->
@@ -240,6 +250,91 @@ class DataStoreAppPreferencesRepository(
                     )
                 }
             }
-        }.getOrElse { emptyList() }
+            }.getOrElse { emptyList() }
+    }
+
+    private val wave1bJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    override val timeBankConfig: Flow<TimeBankConfig> = context.habitatSlice0DataStore.data.map { prefs ->
+        val raw = prefs[Keys.TIME_BANK_CONFIG_JSON]
+        if (raw.isNullOrBlank()) {
+            TimeBankConfig()
+        } else {
+            runCatching {
+                wave1bJson.decodeFromString(TimeBankConfigBackupDto.serializer(), raw).toDomain()
+            }.getOrElse { TimeBankConfig() }
+        }
+    }
+
+    override suspend fun setTimeBankConfig(config: TimeBankConfig) {
+        val encoded = wave1bJson.encodeToString(
+            TimeBankConfigBackupDto.serializer(),
+            TimeBankConfigBackupDto.fromDomain(config.sanitized())
+        )
+        context.habitatSlice0DataStore.edit { prefs ->
+            prefs[Keys.TIME_BANK_CONFIG_JSON] = encoded
+        }
+    }
+
+    override val warningDisplayConfig: Flow<WarningDisplayConfig> = context.habitatSlice0DataStore.data.map { prefs ->
+        val raw = prefs[Keys.WARNING_DISPLAY_CONFIG_JSON]
+        if (raw.isNullOrBlank()) {
+            WarningDisplayConfig()
+        } else {
+            runCatching {
+                wave1bJson.decodeFromString(WarningDisplayConfigBackupDto.serializer(), raw).toDomain()
+            }.getOrElse { WarningDisplayConfig() }
+        }
+    }
+
+    override suspend fun setWarningDisplayConfig(config: WarningDisplayConfig) {
+        val encoded = wave1bJson.encodeToString(
+            WarningDisplayConfigBackupDto.serializer(),
+            WarningDisplayConfigBackupDto.fromDomain(config.sanitized())
+        )
+        context.habitatSlice0DataStore.edit { prefs ->
+            prefs[Keys.WARNING_DISPLAY_CONFIG_JSON] = encoded
+        }
+    }
+
+    override val frictionConsequencePolicy: Flow<FrictionConsequencePolicy> =
+        context.habitatSlice0DataStore.data.map { prefs ->
+            val raw = prefs[Keys.FRICTION_CONSEQUENCE_POLICY_JSON]
+            if (raw.isNullOrBlank()) {
+                FrictionConsequencePolicy()
+            } else {
+                runCatching {
+                    val obj = org.json.JSONObject(raw)
+                    FrictionConsequencePolicy(
+                        capRaiseCooldownHours = obj.optInt("capRaiseCooldownHours", 24),
+                        overrideDebtMinutes = obj.optInt("overrideDebtMinutes", 15),
+                        rpgGoldPenaltySuggested = obj.optInt("rpgGoldPenaltySuggested", 25),
+                        recordPermanentLedgerEntry = obj.optBoolean("recordPermanentLedgerEntry", true)
+                    ).sanitized()
+                }.getOrElse { FrictionConsequencePolicy() }
+            }
+        }
+
+    override suspend fun setFrictionConsequencePolicy(policy: FrictionConsequencePolicy) {
+        val clean = policy.sanitized()
+        val encoded = org.json.JSONObject().apply {
+            put("capRaiseCooldownHours", clean.capRaiseCooldownHours)
+            put("overrideDebtMinutes", clean.overrideDebtMinutes)
+            put("rpgGoldPenaltySuggested", clean.rpgGoldPenaltySuggested)
+            put("recordPermanentLedgerEntry", clean.recordPermanentLedgerEntry)
+        }.toString()
+        context.habitatSlice0DataStore.edit { prefs ->
+            prefs[Keys.FRICTION_CONSEQUENCE_POLICY_JSON] = encoded
+        }
+    }
+
+    override val devLabEnabled: Flow<Boolean> = context.habitatSlice0DataStore.data.map { prefs ->
+        prefs[Keys.DEV_LAB_ENABLED] ?: false
+    }
+
+    override suspend fun setDevLabEnabled(enabled: Boolean) {
+        context.habitatSlice0DataStore.edit { prefs ->
+            prefs[Keys.DEV_LAB_ENABLED] = enabled
+        }
     }
 }

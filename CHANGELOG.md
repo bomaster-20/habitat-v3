@@ -2,6 +2,185 @@
 
 All notable changes to **Habitat Companion V3** (`com.habitat.companion.v3`) are documented here.
 
+## [Unreleased] — Wave 9 (Egypt Finance Alerts — Final Phase 2 Integration)
+
+Pure-Kotlin bilingual EN/AR on-device finance parser (`FinanceAlertParser.kt`: BiDi stripping, Arabic-Indic normalization, OTP/security/declined/promo hard-skips, exact `Long` minor-unit math via `BigDecimal`, PII sanitizer, opaque `SHA-256` fingerprints), cross-source `±5m` Notification + SMS dedup & budget engine (`FinanceBudgetAndDedupEngine.kt`: foreign currency isolation, `TRANSFER_INTERNAL` exclusion, refund subtraction, Wave 5 `AutoPassWindow` cinema cross-check & `dividendEligible` hook), `AndroidManifest.xml` `FinanceAlertNotificationListenerService` `android:exported="true"` fix (preserving `BIND_NOTIFICATION_LISTENER_SERVICE`), isolated `habitat_finance` DataStore (`smsScanEnabled = false` default), thin `FinanceAlertsSyncCoordinator`, and headless Dev Lab hooks. Deleted dormant `FinanceAlertsPort.kt` (**7/7** `*Port.kt` files now removed across `integration/*`). Room remains frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count remains **`16`** (0 added); **`222/222`** unit tests passing.
+
+### Added
+- **Pure-Kotlin Finance Domain (`core/domain/finance/`):** Extended `FinanceModels.kt` (`FinanceSourceChannel`, `FinanceDirection`, `FinanceCategory`, `FinancePermissionState`, `ParsedFinanceTransaction`, `FinanceSkipReason`, `FinanceParseOutcome`, `FinanceBudgetConfig`, `FinanceBudgetSnapshot`, `FinanceIngestionOutcome`); added `FinanceAlertParser.kt` and `FinanceBudgetAndDedupEngine.kt`.
+- **Store, Gateway & Coordinator (`integration/financealerts/`):** `FinancePreferencesStore.kt`, `DataStoreFinancePreferencesStore.kt` (`habitat_finance` DataStore with bounded 500-tx / 500-hash rings & in-memory synthetic isolation), `FinanceAlertsGateway.kt`, and `FinanceAlertsSyncCoordinator.kt` (deduped `FinanceLedgerUpdated`, Wave 5 `AutoPassWindow` caching/linking, Dev Lab simulations).
+- **Unit Tests:** `FinanceAlertParserTest` (4 tests), `FinanceBudgetAndDedupEngineTest` (4 tests), and `FinancePrivacyAndListenerTest` (3 tests).
+
+### Changed
+- `AndroidManifest.xml`: updated `FinanceAlertNotificationListenerService` from `android:exported="false"` to `android:exported="true"` while keeping `android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"` verbatim (zero new `<uses-permission>` entries).
+- `AndroidFinanceSmsScanner.kt`: implements `FinanceAlertsGateway` with bounded lookback, opt-in `READ_SMS` checks, zero raw logging, and preserved Wave 1A `FinanceSmsScanResult` compatibility.
+- `FinanceAlertNotificationListenerService.kt`: routes in-memory parsed alerts through `FinanceAlertsSyncCoordinator` via `HabitatAppContainer.getInstance(applicationContext)` with `isNotificationListenerGranted()` helper and zero raw text logging.
+- `HabitatAppContainer.kt`, `HabitatSpokeCoordinator.kt`, `HabitatDevLabController.kt`: wired `financePreferencesStore` and `financeAlertsSyncCoordinator`, cached Wave 5 `AutoPassWindow`s for cinema cross-checks, delegated SMS scans cleanly, added `requestDisableFinanceSpokeCheck()` (`DISABLE_SPOKE`), `simulateFinanceAlertParse()`, `simulateFinanceBudgetCheck()`, and synthetic Finance cleanup.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (Appendix L), and ADR-0005.
+
+### Removed
+- Deleted dormant unused `integration/financealerts/FinanceAlertsPort.kt` (final `*Port.kt` removed; `0` remaining).
+
+## [Unreleased] — Wave 8 (openGym)
+
+Pure-Kotlin `openGym` JSON/CSV export parser (`kotlinx.serialization.json`, 5 MB / 500-session bounds, `SHA-256` file idempotency), Epley e1RM & warmup-excluded PR engine (`core/domain/fitness/`), Wave 7 Health Connect cross-source workout dedup merge (reusing `HealthRecoveryEngine.deduplicateExerciseSessions`), Play Store + GitHub/FOSS parity constants (`ch.opengym.app` + legacy candidates), zero-permission SAF document & `OPEN_DOCUMENT_TREE` backup-folder gateway rewrite (`integration/fitness/`), isolated `habitat_fitness` DataStore, thin `FitnessSyncCoordinator` preserving Wave 1A active-boss targeting, and headless Dev Lab hooks. Room remains frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count remains **`16`** (0 added); **`211/211`** unit tests passing.
+
+### Added
+- **Pure-Kotlin Fitness Domain (`core/domain/fitness/`):** `FitnessModels.kt` (`OpenGymChannel`, `OpenGymImportFormat`, `WorkoutSetRecord`, `OpenGymWorkoutSession`, `PersonalRecordKind`, `ExerciseBestRecord`, `PersonalRecordHit`, `MergedWorkoutSession`, `OpenGymImportResult`, `FitnessWeeklySummary`, `WorkoutBossDamageSummary`, `FitnessSyncSnapshot`), `OpenGymWorkoutParser.kt` (JSON wrapper/array/single + quoted-comma CSV parser, SQLite/binary/5 MB rejection, `SHA-256` `fileSha256` & `og_<20-hex>` `workoutKey`), and `FitnessDomainEngine.kt` (Epley e1RM capped at 30 reps, silent initial PR baseline seeding, Wave 7 `mergeWithHealthConnect`, `buildBossDamageSummary`, weekly summary, diff key).
+- **Contract, Store & Coordinator (`integration/fitness/`):** `FitnessContractConstants.kt` (verified `ch.opengym.app` + legacy candidates, MIME types, URL helpers), `FitnessPreferencesStore.kt`, `DataStoreFitnessPreferencesStore.kt` (`habitat_fitness` DataStore with bounded 100-hash / 300-PR rings & in-memory synthetic isolation), and `FitnessSyncCoordinator.kt` (deduped `WorkoutSynced` / `GymPrLogged`, active-boss handoff, Wave 7 `getRecentExerciseSessions()` merge, and Dev Lab simulations).
+- **Unit Tests:** `OpenGymWorkoutParserTest` (4 tests), `FitnessDomainEngineTest` (4 tests), and `FitnessDedupAndBossBridgeTest` (2 tests).
+
+### Changed
+- `FitnessGateway.kt` & `AndroidFitnessGateway.kt`: preserved Wave 1A `importFromDocumentUri()` while adding bounded 5 MB SAF `readRawExportFromUri()` supporting both `OPEN_DOCUMENT` and `OPEN_DOCUMENT_TREE` backup folders, safe `takePersistableUriPermission`, and one-time `HabitatEvent.IntegrationActivated(OPEN_GYM)`.
+- `ExternalAppLauncher.kt`: updated `OPEN_GYM` lookup to use `FitnessContractConstants.CANDIDATE_PACKAGE_IDS` with `resolveInstalledOpenGymPackage()` parity helper (other spokes untouched).
+- `HabitatAppContainer.kt`, `HabitatSpokeCoordinator.kt`, `HabitatDevLabController.kt`: wired `fitnessPreferencesStore`, event-bus-enabled `fitnessGateway`, and `fitnessSyncCoordinator`; preserved Wave 1A active-boss targeting in `importOpenGymFromUri()`; added `requestDisableOpenGymSpokeCheck()` (`DISABLE_SPOKE`), 2 Wave 8 Dev Lab hooks (`simulateOpenGymImport`, `simulateOpenGymHealthConnectMerge`), and synthetic Fitness cleanup.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (Appendix K), and ADR-0002.
+
+### Removed
+- Deleted dormant unused `integration/fitness/FitnessPort.kt`.
+
+## [Unreleased] — Wave 7 (Health Connect)
+
+Android 14+ APEX `HealthConnectClient.getSdkStatus(context)` fix in `ExternalAppLauncher.kt`, pure-Kotlin Health Connect domain/recovery/Cronometer engine (`core/domain/health/`), strictly read-only `aggregate()` + `readRecords()` rewrite (`integration/healthconnect/`), partial-permission tolerance, `HealthExerciseSession` Wave 8 `openGym` deduplication bridge, isolated `habitat_health` DataStore (rolling 90-day history & 14-day recent exercises), thin `HealthConnectSyncCoordinator`, and headless Dev Lab hooks. Zero Time Bank inflation in Wave 7; Room remains frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count is now **16** (`+android.permission.health.READ_ACTIVE_CALORIES_BURNED`); **`201/201`** unit tests passing.
+
+### Added
+- **Pure-Kotlin Health Domain (`core/domain/health/`):** `HealthModels.kt` (`HealthSdkAvailability`, `HealthLaunchAction`, `HealthPermissionStatus`, `HealthRecoveryTier`, `HealthTargetsConfig`, `DailyNutritionSummary`, `HealthExerciseSession`, `HealthDailySnapshot`, `HealthTargetProgress`, `HealthDailyHistoryEntry`, `HealthSyncResult`), `HealthRecoveryEngine.kt` (re-normalized `0..100` recovery score, Cronometer `0.90` tolerance & once-per-day gate, `±5m` cross-source exercise dedup, SHA-256 diff key, 90-day history cap, 14-day exercise retention), and `HealthAvailabilityResolver.kt` (API 33/34+ launch action resolver).
+- **Contract, Store & Coordinator (`integration/healthconnect/`):** `HealthConnectContractConstants.kt` (read-only permission set, legacy Play Store fallback constant, Cronometer package hints), `HealthPreferencesStore.kt`, `DataStoreHealthPreferencesStore.kt` (`habitat_health` DataStore with in-memory synthetic isolation), and `HealthConnectSyncCoordinator.kt` (deduped `HealthSnapshotSynced` & once-daily `CronometerTargetReached`, `getRecentExerciseSessions()` Wave 8 hook, and Dev Lab simulations).
+- **Unit Tests:** `HealthRecoveryEngineTest` (5 tests), `HealthAvailabilityResolverTest` (4 tests), and `HealthReadOnlyAndDedupTest` (2 tests).
+
+### Changed
+- `ExternalAppLauncher.kt`: replaced hardcoded `com.google.android.apps.healthdata` checks for `IntegrationId.HEALTH_CONNECT` with `HealthConnectClient.getSdkStatus(context)` routed via `HealthAvailabilityResolver` (leaving other spokes untouched).
+- `HealthConnectGateway.kt` & `AndroidHealthConnectGateway.kt`: strictly read-only (`aggregate()` for steps, sleep, active/total calories, avg HR; `readRecords()` for `NutritionRecord` & `ExerciseSessionRecord`; zero writes), preserved `readTodaySummary()` and `READ_PERMISSIONS` compatibility, partial-permission tolerance, and one-time `HabitatEvent.IntegrationActivated(HEALTH_CONNECT)`.
+- `AndroidManifest.xml`: added **`android.permission.health.READ_ACTIVE_CALORIES_BURNED`** only (15 → 16); existing rationale/`VIEW_PERMISSION_USAGE` declarations preserved.
+- `HabitatAppContainer.kt`, `HabitatSpokeCoordinator.kt`, `HabitatDevLabController.kt`: wired `healthPreferencesStore`, event-bus-enabled `healthConnectGateway`, and `healthConnectSyncCoordinator`; added `requestDisableHealthConnectSpokeCheck()` (`DISABLE_SPOKE`), 2 Wave 7 Dev Lab hooks (`simulateHealthSnapshot`, `simulateHealthSdkStatusMatrix`), and synthetic Health cleanup.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (Appendix J), and ADR-0002.
+
+### Removed
+- Deleted dormant unused `integration/healthconnect/HealthConnectPort.kt`.
+
+## [Unreleased] — Wave 6 (AnkiDroid)
+
+Strictly read-only AnkiDroid integration rewrite (`core/domain/anki/`, `integration/anki/`), arbitrary-depth `::` nested deck tree builder with non-double-counted rollups and boundary-safe `Track group` matching, all-unchecked default tracking config, two-stage `15m + 10m` Time Bank payout engine with anti-cheat & small-backlog fairness, exam-module matching (`reviewShieldReady`), daily `Card.REPS` baseline delta calculation (zero fabricated review counts), isolated `habitat_anki` DataStore, thin `AnkiSyncCoordinator`, and headless Dev Lab hooks. Room remains frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count remains **15** (0 added); **`190/190`** unit tests passing.
+
+### Added
+- **Pure-Kotlin Anki Domain (`core/domain/anki/`):** `AnkiModels.kt` (`AnkiPermissionState`, `AnkiTargetPreset` `25/50/100/150`, `AnkiRawDeckRow`, `AnkiDeckNode`, `AnkiTrackingConfig`, `AnkiStageEvaluation`, `AnkiExamMatchSummary`, `AnkiDailyHistoryEntry`, `AnkiSyncSnapshot`, `AnkiTreeBuildResult`), `AnkiDeckTreeBuilder.kt` (canonical pathing, implicit parent nodes, boundary-safe `prefix::` group checks, non-double-counted rollups, regex-bounded module matching), and `AnkiStagePayoutEngine.kt` (`S1=15m`, `S2=10m`, daily cap `25m`, zero-review anti-cheat guard, small-backlog fairness, `anki:<date>:s1` / `:s2` reference IDs, 90-day history cap).
+- **Read-Only Contract, Store & Coordinator (`integration/anki/`):** `AnkiContractConstants.kt` (aligned verbatim with `HabitatFlashCardsContract` in `FlashCardsContractSubset.kt`, lazy `Uri` init for pure-JVM tests), `AnkiPreferencesStore.kt`, `DataStoreAnkiPreferencesStore.kt` (`habitat_anki` DataStore with daily `Card.REPS` baseline map & in-memory synthetic isolation), and `AnkiSyncCoordinator.kt` (double-checked crash-safe S1/S2 Time Bank idempotency, deduped `AnkiSyncCompleted` / `AnkiStageCleared` emissions, tracking config mutators, and 3 Dev Lab simulations).
+- **Unit Tests:** `AnkiDeckTreeBuilderTest` (4 tests), `AnkiStagePayoutEngineTest` (4 tests), and `AnkiContractAndIdempotencyTest` (2 tests).
+
+### Changed
+- `AnkiGateway.kt` & `AndroidAnkiGateway.kt`: strictly read-only (`contentResolver.query(...)` only; zero write calls), preserved `pullReadOnlySnapshot()`, added `resolvePermissionState()` and `readDeckRows()`, `kotlinx.serialization.json` `deck_count` parsing, daily `Card.REPS` baseline delta for `reviewedToday`, and one-time `HabitatEvent.IntegrationActivated(ANKI_DROID)`.
+- `HabitatAppContainer.kt`, `HabitatSpokeCoordinator.kt`, `HabitatDevLabController.kt`: wired `ankiPreferencesStore`, `ankiGateway`, and `ankiSyncCoordinator`; threaded Calendar `lastExamModuleCodes` into Anki sync; added `requestDisableAnkiSpokeCheck()`, 3 Wave 6 Dev Lab hooks (`simulateAnkiNestedDeckSync`, `simulateAnkiStageClear`, `simulateAnkiExamModuleMatch`), and synthetic Anki cleanup.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (Appendix I), and ADR-0002.
+
+### Removed
+- Deleted dormant unused `integration/anki/AnkiPort.kt`.
+
+## [Unreleased] — Wave 5 (Calendar)
+
+Pure-Kotlin Calendar domain & schedule parser (`core/domain/calendar/`), clean `CalendarContract.Instances` recurring sync & opt-in `WRITE_CALENDAR` rewrite (`writeEnabled = false` default even when granted; zero Gmail OAuth), cross-calendar deduplication, exam-module detector (`.ics`/`.csv`/`.json` import + `KnownExamModule` mapping), `-1h/+1h` Movie/Booking Auto-Pass with strict safety filters, Task→Calendar time-block planner with `[habitat:task=...]` idempotency tags, isolated `habitat_calendar` DataStore, thin `CalendarSyncCoordinator`, and headless Dev Lab hooks. Room remains frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count is now **15** (`+android.permission.WRITE_CALENDAR`); **`180/180`** unit tests passing.
+
+### Added
+- **Pure-Kotlin Calendar Domain (`core/domain/calendar/`):** `CalendarModels.kt`, `CalendarDomainEngine.kt` (dedup by title±5m / `sourceUid` / `habitatTaskKey`, exam keyword & module-code detector with 7d lookahead mapped to Wave 3 `KnownExamModule`, `-1h/+1h` Auto-Pass rejecting `isAllDay` / cancelled / negated / overly long events, `planEventFromTask` clamping `15..240m`, bus diff helpers), and `ExamScheduleFileParser.kt` (`.ics` folded lines / UTC `Z` / `VALUE=DATE` / `STATUS:CANCELLED` skip, `.csv` quoted commas, `.json` array, max-100 cap).
+- **Contract, Store & Coordinator (`integration/calendar/`):** `CalendarContractConstants.kt` (lazy `Uri` init for pure-JVM tests), `CalendarPreferencesStore.kt`, `DataStoreCalendarPreferencesStore.kt` (`habitat_calendar` DataStore, `writeEnabled = false` default, bounded `100`-key auto-pass ring, in-memory synthetic isolation), and `CalendarSyncCoordinator.kt` (deduped `ExamWindowChanged` / `MovieWindowDetected` emissions + Dev Lab simulations).
+- **Unit Tests:** `CalendarDomainEngineTest` (5 tests), `ExamScheduleFileParserTest` (4 tests), and `CalendarPermissionAndDedupTest` (4 tests).
+
+### Changed
+- `CalendarGateway.kt` & `AndroidCalendarGateway.kt`: preserved `fetchTodayAgenda()` compatibility while adding `listCalendars()`, recurring `Instances` `[now-7d, now+60d]` sync, strictly opt-in `createEvent()` / `scheduleTaskBlock()` with local fallback storage, `importExamScheduleText()`, and one-time `HabitatEvent.IntegrationActivated(CALENDAR)`.
+- `AndroidManifest.xml`: added **`android.permission.WRITE_CALENDAR`** only (14 → 15).
+- `HabitatAppContainer.kt`, `HabitatSpokeCoordinator.kt`, `HabitatDevLabController.kt`: wired `calendarPreferencesStore` & `calendarSyncCoordinator`, added `scheduleTaskBlock()` & `requestDisableCalendarSpokeCheck()` (`DISABLE_SPOKE`), and added 3 Wave 5 Dev Lab hooks plus synthetic calendar cleanup.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (Appendix H), and ADR-0002.
+
+### Removed
+- Deleted dormant unused `integration/calendar/CalendarPort.kt`.
+
+## [Unreleased] — Wave 4 (Tasks.org)
+
+Pure-Kotlin Tasks.org domain classifier/reconciler (`core/domain/tasks/`), clean `org.tasks.opentasks` gateway rewrite with strictly opt-in writes (`writeEnabled = false` default even when Android grants `WRITE_TASKS`), defensive OpenTasks column reads, daily-reset habit rollover across local midnight, STT batch ingestion preserving `proofContextTag` and Wave 5 calendar hints, isolated `habitat_tasks` DataStore persistence, and headless Dev Lab simulation hooks. Room remains frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count is now **14** (`+org.tasks.permission.WRITE_TASKS`); **`167/167`** unit tests passing.
+
+### Added
+- **Pure-Kotlin Tasks Domain (`core/domain/tasks/`):** `TasksModels.kt` (`TaskBucketKind`, `TaskRecurrenceKind`, `TaskSyncPermissionState`, `TaskSourceOrigin`, `ExternalTaskRecord`, `HabitatTaskMetadata`, `NormalizedHabitatTask`, `GroupedTasksSnapshot`, `TaskWriteRequest`, `TaskWriteResult`, `DailyResetEvaluation`, `VoiceBatchMappingResult`) and `TasksDomainEngine.kt` (Egypt Fri–Sat default weekends, RRULE parse/emit, bucket classification, deterministic SHA-256 `idempotencyKey`, midnight habit rollover without losing historical completion timestamps, `fromParsedVoiceBatch`, `buildStudyProofRequest`, reconciliation with deleted-item filtering & local STT dedup, and `findNewlyCompletedTaskKeys`).
+- **Contract & Isolated Persistence (`integration/tasks/`):** `TasksContract.kt` (baseline `org.tasks` / `org.tasks.opentasks` constants with lazy `Uri` initialization for pure-JVM testability), `TasksPreferencesStore.kt`, and `DataStoreTasksPreferencesStore.kt` (`habitat_tasks` DataStore, `writeEnabled = false` default, in-memory synthetic task isolation).
+- **Unit Tests:** `TasksDomainEngineTest` (5 tests) and `TasksPermissionAndDedupTest` (4 tests).
+
+### Changed
+- `TasksGateway.kt` & `AndroidTasksGateway.kt`: preserved `pullReadOnlyTasks()` compatibility while adding grouped sync, strictly opt-in `createTask()` / `markTaskCompleted()`, idempotency dedup, defensive `projection = null` reads with `getColumnIndex >= 0`, local STT fallback storage when write mode is OFF or Tasks.org is missing, and one-time `HabitatEvent.IntegrationActivated(TASKS_ORG)` emission.
+- `AndroidManifest.xml`: added **`org.tasks.permission.WRITE_TASKS`** only (13 → 14).
+- `HabitatAppContainer.kt`, `HabitatSpokeCoordinator.kt`, `HabitatDevLabController.kt`: wired `tasksPreferencesStore`, deduped `TaskCompleted` events on sync, added `ingestVoiceTaskBatch()` (`TaskCreated`) & `requestDisableTasksSpokeCheck()` (`DISABLE_SPOKE`), and added 3 Wave 4 Dev Lab hooks (`simulateTasksVoiceBatchImport`, `simulateTasksDailyResetRollover`, `simulateTaskStudyProofBinding`) plus synthetic task cleanup.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (Appendix G), and ADR-0002.
+
+### Removed
+- Deleted dormant unused `integration/tasks/TasksPort.kt`.
+
+## [Unreleased] — Wave 3 (BYOK Gemini AI)
+
+Hardened `LocalSecretVault`, pure-Kotlin BYOK Gemini contracts & strict `responseSchema` builder/parser (`core/domain/ai/`), active late-2026 configurable model presets (`gemini-3.5-flash-lite` default, `gemini-3.8-flash`, `gemini-4-hydrogen`), context-aware study photo proof with anti-duplicate SHA-256 checking and 10-minute offline retry grace queue (`0m` until `PASS`), non-study estimator, zero-`RECORD_AUDIO` `RecognizerIntent` voice-task parser, exam gap filler, isolated `habitat_ai` DataStore + internal draft cache, and headless Dev Lab simulation hooks. Room remains frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count remains **13** (0 added); **`158/158`** unit tests passing.
+
+### Added
+- **Pure-Kotlin AI Contracts & Validators (`core/domain/ai/`):** `AiConfigModels.kt` (presets, `AiRuntimeConfig`, `AiErrorKind`, `AiKeyRedactor`), `StudyProofModels.kt`, `StudyProofPolicy.kt` (anti-dup 24h/50-hash check, strict `0m` payout unless `PASS`, 10-min grace window), `NonStudyEstimator.kt` (presets first, clamped `5..240m` / `0..15m` reward), `VoiceTaskParserModels.kt` & `VoiceTaskValidator.kt` (max 12 tasks/batch, `proofContextTag`, offline basic splitter), `ExamGapFillerModels.kt` & `ExamGapFillerValidator.kt` (strict ISO date validation, offline Act placeholders).
+- **Schema Builder & Strict Parser (`core/domain/ai/`):** `GeminiJsonSchemaBuilder.kt` (`responseMimeType = "application/json"`, OpenAPI-subset `responseSchema`, `maxOutputTokens >= 2048`) and `GeminiResponseParser.kt` (thinking-part filter, `MAX_TOKENS`/`SAFETY_BLOCKED` detection, strict study-proof `reason` check never auto-passing).
+- **Isolated Storage, REST Client & Speech Helper:** `core/data/ai/AiPreferencesStore.kt`, `DataStoreAiPreferencesStore.kt` (`habitat_ai` DataStore + `cacheDir/habitat_proof_drafts/` image storage with in-memory synthetic isolation), `GeminiApiClient.kt` (HTTPS host-pinned, `x-goog-api-key` header, `AiKeyRedactor`, JPEG auto-downscaling, 5 endpoints + ping), and `integration/voice/SpeechRecognizerIntentHelper.kt` (`RecognizerIntent.ACTION_RECOGNIZE_SPEECH`, zero `RECORD_AUDIO`).
+- **Unit Tests:** `StudyProofPolicyTest` (5 tests) and `GeminiResponseParserTest` (5 tests).
+
+### Changed
+- `TaskRewardModels.kt`: replaced deprecated `gemini-2.5-*` defaults with `AiModelPresets.DEFAULT_MODEL_ID` (`gemini-3.5-flash-lite`) and `AiModelPresets.PRESET_IDS`.
+- `LocalSecretVault.kt`: hardened with newline stripping, atomic temp-file write + rename, and `hasKey()` / `maskedPreview()` / `clearKey()` aliases.
+- `HabitatAppContainer.kt`, `HabitatSpokeCoordinator.kt`, `HabitatDevLabController.kt`: wired `aiPreferencesStore` & `geminiApiClient`, added `requestDisableAiProofCheck()` (`DISABLE_AI_PROOF` `SEVERE` friction gate), `purgeExpiredAiProofDrafts()`, and 5 Wave 3 Dev Lab hooks (`simulateStudyProofPass`/`Fail`/`GraceQueue`, `simulateVoiceTaskParse`, `simulateExamGapFill`) plus synthetic draft cleanup.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (Appendix F), and ADR-0005.
+
+## [Unreleased] — Wave 2 (Curbox)
+
+Clean AIDL v7 Curbox integration rewrite (`core/domain/curbox/`, `integration/curbox/`), immutable lock command allowlist guard, multi-install release/debug discovery, `FOCUS_GROUP_DETAILS` SHA-256 baseline hashing with honest Focus-exact vs. Standalone-counts-only tamper detection, debounced `ICurboxListener` (`"FOCUS"` & `"FOCUS_GROUPS"`), isolated `habitat_curbox` DataStore persistence, Android 13+ `POST_NOTIFICATIONS` tamper alerts with in-app queue fallback, and headless Dev Lab simulation hook. Room remains frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count is now **13** (`+POST_NOTIFICATIONS`); **`148/148`** unit tests passing.
+
+### Added
+- **Pure-Kotlin Curbox Domain (`core/domain/curbox/`):** `CurboxModels.kt` and `CurboxTamperEngine.kt` with deterministic order-invariant SHA-256 `computeGroupHash()`, silent initial baseline capture & package-switch reset, exact Focus package/website diffs (`exactDiffAvailable = true`), honest count-only fallback for older Curbox builds and standalone groups (`APP_BLOCKER`, `KEYWORD`, `GRAYSCALE` — `exactDiffAvailable = false`), `alertOnAdditions = false` default, and early-focus-exit detection past a 60s grace window.
+- **Pure-JVM Parser & Persistence (`integration/curbox/`):** `CurboxJsonParser.kt` (using `kotlinx.serialization.json` for zero `org.json` stub risk), `CurboxPreferencesStore.kt`, and `DataStoreCurboxPreferencesStore.kt` (`habitat_curbox` DataStore with in-memory synthetic alert isolation).
+- **Tamper Watcher & Notifier (`integration/curbox/`):** `CurboxTamperNotifier.kt` (high-priority `curbox_tamper_alerts` channel, runtime `POST_NOTIFICATIONS` check) and `CurboxTamperWatcher.kt` (diffing, `FrictionRepository.emitCurboxTamperAlert`, notification delivery with in-app queue fallback, and friction-gated baseline reset requiring `MODIFY_CURBOX_ALLOWLIST_SETTINGS`).
+- **Unit Tests:** `CurboxTamperEngineTest` (6 tests) and `CurboxJsonParserTest` (5 tests).
+
+### Changed
+- `CurboxContract.kt`: added verified AIDL v7 constants (`FOCUS_GROUP_DETAILS`, `APP_BLOCKER_GROUPS`, `KEYWORD_GROUPS`, `GRAYSCALE_GROUPS`, `STATUS`, `REELS_TODAY`, `EVENT_FOCUS_GROUPS`, `ARG_ENDS_AT`, `ACTION_CHECK_UNLOCK_CONDITION`) and `isPermittedCommand` / `requirePermittedCommand` throwing `SecurityException` on any command outside `START_FOCUS`.
+- `CurboxGateway.kt` & `AndroidCurboxGateway.kt`: added full snapshot reads, candidate discovery, request-based `startFocus`, debounced `ICurboxListener` (`attachListener`/`detachListener`), `DeadObjectException`/`RemoteException` safety, and one-time `HabitatEvent.IntegrationActivated` emission.
+- `AndroidManifest.xml`: added **`android.permission.POST_NOTIFICATIONS`** only (12 → 13).
+- `HabitatAppContainer.kt`, `HabitatSpokeCoordinator.kt`, `HabitatDevLabController.kt`: wired `curboxPreferencesStore`, `curboxTamperNotifier`, `curboxTamperWatcher`, listener hooks, friction-gated `requestDisableCurboxCheck()`, and `simulateCurboxTamperFullFlow()`.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (Appendix E), and ADR-0003.
+
+### Removed
+- Deleted dormant unused `integration/curbox/CurboxPort.kt`.
+
+## [Unreleased] — Wave 1C
+
+Pure-Kotlin integration intro metadata (`core/domain/onboarding/`), selectable one-time celebration queue, 7-synergy `SynergyRegistry` & dependency graph engine (`core/domain/synergy/`), isolated `habitat_onboarding` DataStore repository, loop-free `HabitatOnboardingCoordinator`, additive `schemaVersion = 1` backup compatibility, and Wave 1C Dev Lab simulation hooks. All **Phase 1 Core waves (`1A–1C`)** are now complete. Room remains untouched at **v6 (`6.json`)**; **zero** new manifest permissions (12 total).
+
+### Added
+- **Onboarding, Intro & Celebrations (`core/domain/onboarding/`):** `OnboardingModels.kt` (`HabitatModuleId` 11 modules bridging 1:1 with `IntegrationId`, default **only** `{CURBOX, GEMINI_AI}`, `CelebrationStyle`: `EXPRESSIVE_MASCOT` default / `ABSTRACT_M3E_BURST`, `CelebrationEventKind`, `ActivationSimulationPlan`), `IntegrationIntroCatalog.kt` (11 accurate specs), and `OnboardingEngine.kt` (one-time celebration dedup, reduced-motion instant collapse, `isFeatureSearchable`, synthetic-only cleanup).
+- **SynergyRegistry & Graph (`core/domain/synergy/`):** `SynergyModels.kt`, `SynergyRegistry.kt` (all 7 locked synergies with `requiredModules` vs `enhancedByModules`), and `SynergyEngine.kt` (`evaluateSynergies`, `detectNewlyUnlocked`, `buildDependencyGraph`, `getSynergiesForModule`).
+- **Isolated Persistence & Coordinator:** `core/data/onboarding/OnboardingRepository.kt`, `DataStoreOnboardingRepository.kt` (`habitat_onboarding` DataStore, keeping synthetic celebrations strictly in memory), and `app/HabitatOnboardingCoordinator.kt` (process-scoped `SupervisorJob + Dispatchers.Default` observer turning `IntegrationActivated` into `SynergyUnlocked` without loops).
+- **Unit Tests:** `OnboardingEngineTest` (5 tests), `SynergyEngineTest` (5 tests), and Wave 1C `onboardingState` round-trip/default assertions in `BackupCodecTest`.
+
+### Changed
+- `HabitatBackupDto.kt`: added optional defaulted `onboardingState: OnboardingBackupDto? = null` keeping `schemaVersion = 1` backward-compatible and poison-key guards intact.
+- `HabitatDevLabController.kt`: added `simulateIntegrationIntro`, `simulateIntegrationCelebration`, `simulateSynergyCelebration`, and `simulateRpgCelebration`, plus synthetic celebration cleanup inside `resetSyntheticDevData()`.
+- `HabitatAppContainer.kt`: wired `onboardingRepository`, `onboardingCoordinator`, and updated `devLabController`.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (Appendix D), and ADR-0002.
+
+## [Unreleased] — Wave 1B
+
+Pure-Kotlin Time Bank economy engine (`core/domain/timebank/`), customizable Anti-Bum Friction core (`core/domain/friction/`), lossless Room **v5 → v6** persistence (`MIGRATION_5_6`, exported `6.json`), backward-compatible additive backup DTO fields (`schemaVersion = 1`), headless Dev Lab trigger controller (`app/HabitatDevLabController.kt`), and `HabitatAppContainer` wiring. **Zero** new manifest permissions (12 total); `MainActivity.kt` (`311` lines) and `RoomHabitatRepository.kt` (`730` lines) untouched.
+
+### Added
+- **Time Bank Economy Engine (`core/domain/timebank/`):** `TimeBankModels.kt` & `TimeBankEngine.kt` with strict V2 defaults (`25->5`, `50->10`, `90->18`, `<15->0`), daily category caps (`LABS 30m`, `LECTURES 20m`, `TASKS_MISC 40m`, `ANKI 25m` with `15+10=25` exact fit), Fri–Sat Egypt default weekend (configurable), hard-capped `1` extra weekend day/week, Free Weekday Pass eligibility rules (`2/mo`, exam-week block), debt-first paydown (with Wave 10E multiplier hook), Piggy Bank routing, clock-skew-safe Early Re-Lock whole-minute refunds (`60s -> +9m`), Gold exchange validator (`30 Gold -> +10m`), and rolling 7-day summaries.
+- **Anti-Bum Friction Core (`core/domain/friction/`):** `FrictionModels.kt`, `FrictionDefaultQuotes.kt` (editable pools: `15` reality-check quotes, `5` typed verifiers led by `"Am I choosing to be a bum?"`, `5` blunt Curbox tamper callouts), and `FrictionGateEngine.kt` (tightening=`NONE`, loosening=`STANDARD`/`SEVERE`, hard `20s` countdown floor with anti-skip clock guard, normalized typed verifier check, `24h` cooldown, `15m` `OVERRIDE_DEBT`, and pool-empty fallback safety nets).
+- **Room Schema v6 & Repositories:** `TimeBankEntities.kt`, `TimeBankDaos.kt`, `FrictionEntities.kt`, `FrictionDaos.kt`, `MIGRATION_5_6` (6 tables + indexes, zero destructive fallback), exported `app/schemas/.../6.json`, `TimeBankRepository` / `RoomTimeBankRepository`, and `FrictionRepository` / `RoomFrictionRepository` (idempotent default quote seeding; emits `BumTimeChanged`, `FrictionGateTriggered`, `FrictionGateBypassed`, `EmergencyOverrideUsed`, `CurboxTamperDetected`).
+- **Headless Dev Lab Hooks:** `core/domain/devlab/DevLabModels.kt` and `app/HabitatDevLabController.kt` guarded by `devLabEnabled` (default `false`) with isolated `isSyntheticDev = true` cleanup.
+- **Unit Tests:** `TimeBankEngineTest` (7 tests), `FrictionGateEngineTest` (5 tests), and Wave 1B round-trip/legacy-compat test in `BackupCodecTest`.
+
+### Changed
+- `HabitatDatabase.kt`: bumped `version = 5` → `6`, added 6 Wave 1B entities/DAOs and `MIGRATION_5_6`.
+- `HabitatBackupDto.kt`: added optional defaulted Wave 1B lists/configs keeping `schemaVersion = 1` readable and poison-key guard intact.
+- `AppPreferencesRepository.kt` & `DataStoreAppPreferencesRepository.kt`: added minimal config keys (`timeBankConfig`, `warningDisplayConfig`, `frictionConsequencePolicy`, `devLabEnabled`).
+- `HabitatAppContainer.kt`: wired `timeBankRepository`, `frictionRepository`, and `devLabController`.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md`, ADR-0003, and ADR-0005.
+
 ## [Unreleased] — Wave 1A
 
 29-wave Core-First doc sync, `MainActivity` de-god-file extraction into `app/` coordinators, typed pure-Kotlin `HabitatEventBus` spine (`core/domain/bus/`), and 4 surgical structural bug fixes. Room schema remains untouched at **v5 (`5.json`)**; **zero** new manifest permissions (12 total); **`113/113`** unit tests passing.

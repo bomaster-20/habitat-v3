@@ -63,14 +63,10 @@ data class RawGeminiRewardPayload(
 )
 
 object TaskRewardEngine {
-    const val DEFAULT_MODEL: String = "gemini-2.5-flash"
+    const val DEFAULT_MODEL: String = AiModelPresets.DEFAULT_MODEL_ID
     const val GEMINI_API_BASE_URL: String = "https://generativelanguage.googleapis.com/v1beta/models"
 
-    val ALLOWED_MODELS: List<String> = listOf(
-        "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
-        "gemini-2.5-pro"
-    )
+    val ALLOWED_MODELS: List<String> = AiModelPresets.PRESET_IDS
 
     private val strictJson = Json {
         ignoreUnknownKeys = true
