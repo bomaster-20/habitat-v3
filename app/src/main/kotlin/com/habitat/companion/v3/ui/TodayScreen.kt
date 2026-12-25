@@ -317,16 +317,6 @@ fun TodayScreen(
                 )
             }
 
-            // Cohesive collapsible Today Timeline strip (Calendar read-only blocks alongside tasks)
-            item {
-                TodayTimelineStrip(
-                    calendarEnabled = IntegrationId.CALENDAR in enabledSpokes,
-                    calendarResult = spokeState.calendarResult,
-                    onActivateCalendar = onActivateCalendarSpoke,
-                    onRequestCalendarPermission = onRequestCalendarPermission
-                )
-            }
-
             // Open tasks section
             item {
                 Row(

@@ -14,6 +14,44 @@ Local-first Android companion hub for focused study, habit execution, grounded R
 
 ---
 
+## Wave Progression (29-Wave Core-First, Anti-Spaghetti Plan)
+
+> **AI Agents — Anti-Auto-Build Lock:** **Do NOT auto-start, auto-continue, or chain into future waves.** Read [`docs/DESIGN_BIBLE.md`](docs/DESIGN_BIBLE.md) and [`.agents/AGENTS.md`](.agents/AGENTS.md) first, execute **only** the single wave explicitly requested by the user, sync docs, and stop.
+
+| Wave | Phase | Scope | Status |
+| --- | --- | --- | --- |
+| **0** | Baseline | Design Bible, Re-Import Guard & Read-Only Audit | `[x]` |
+| **1A** | Phase 1 — Cores | 29-Wave Doc Sync, De-Spaghetti Refactor & Typed `HabitatEventBus` Spine | `[x]` |
+| **1B** | Phase 1 — Cores | Time Bank & Customizable Anti-Bum Friction Core (rotating quotes, emojis, `"Am I choosing to be a bum?"`, consequences, Dev Lab hooks) | `[ ]` |
+| **1C** | Phase 1 — Cores | Integration Intro, Selectable Celebrations (**puppy/mascot vs. M3E burst**) & `SynergyRegistry` Core | `[ ]` |
+| **2** | Phase 2 — Integrations | Curbox (`FOCUS_GROUP_DETAILS` exact hash + `onChanged("FOCUS_GROUPS")`, standalone counts/state only) | `[ ]` |
+| **3** | Phase 2 — Integrations | BYOK Gemini AI (`LocalSecretVault`, offline fallback, strict schema bounds) | `[ ]` |
+| **4** | Phase 2 — Integrations | Tasks.org (Read+Write) | `[ ]` |
+| **5** | Phase 2 — Integrations | Calendar (Read+Write + Movie `-1h/+1h` Auto-Pass) | `[ ]` |
+| **6** | Phase 2 — Integrations | AnkiDroid (Read-only + nested tree model) | `[ ]` |
+| **7** | Phase 2 — Integrations | Health Connect `1.1.0` (`getSdkStatus` fix, foreground-only reads) | `[ ]` |
+| **8** | Phase 2 — Integrations | openGym (Play Store/GitHub parity + SAF folder + HC bridge) | `[ ]` |
+| **9** | Phase 2 — Integrations | Egypt Finance Engine (paginated full inbox scan + BiDi fix) | `[ ]` |
+| **10A** | Phase 3 — RPG Engines | Shared RPG Core & Economy Spine (zero UI yet) | `[ ]` |
+| **10B** | Phase 3 — RPG Engines | 52-Boss / Acts / Mega Boss / JSON Story Pack Importer | `[ ]` |
+| **10C** | Phase 3 — RPG Engines | Procedural Dungeon Graph & Movement (synced tasks, zoom-out path log) | `[ ]` |
+| **10D** | Phase 3 — RPG Engines | Dungeon Combat, Critters & 2-Day Permadeath | `[ ]` |
+| **10E** | Phase 3 — RPG Engines | 5-Branch Skill Tree DAG | `[ ]` |
+| **10F** | Phase 3 — RPG Engines | Shop, Relic Shards & Forging | `[ ]` |
+| **10G** | Phase 3 — RPG Engines | Isolated Virtual Gambling (5 modes; Bum Time when RPG OFF, Gold + Bum Time when RPG ON) | `[ ]` |
+| **10H** | Phase 3 — RPG Engines | Weekly 7-stat + Yearly 14-page Wrapped Engine | `[ ]` |
+| **11** | Phase 4 — Glue | All 7 Cross-Integration Synergies + Live `ON_RESUME` Setup Builder State (only Curbox + AI Proof default ON) + `habitatv3://pair` QR sync extension | `[ ]` |
+| **12A** | Phase 5 — UI & Craft | Design System, Pure AMOLED / Warm Paper, V2 Theme Editor, Chrome, Flexible 3–8+ Tab Bar & Double-Tap Search Bubble | `[ ]` |
+| **12B** | Phase 5 — UI & Craft | Morphing Animated Tab Icons, Selectable Celebration Overlay, Wiggly Downloading Bar, 20s Friction Gate, Quote Studio & `?` Hints | `[ ]` |
+| **12C** | Phase 5 — UI & Craft | Core Screens, Setup Builder, Finance Overhaul, Nested Anki Browser, Profile+Heatmap, Settings Overhaul & Dev Lab UI | `[ ]` |
+| **12D** | Phase 5 — UI & Craft | Stipple Bosses & 5-Branch Skill Tree Canvas | `[ ]` |
+| **12E** | Phase 5 — UI & Craft | Shop, Forging, Gambling Animations & Wrapped UI | `[ ]` |
+| **12F** | Phase 5 — UI & Craft | **Pokémon R/S/E Pixel Art Asset & Sprite Pipeline** | `[ ]` |
+| **12G** | Phase 5 — UI & Craft | **Pixel Dungeon Canvas, Stone-Brick Frame, Wipe & Zoom-Out Map** | `[ ]` |
+| **12H** | Phase 5 — UI & Craft | True Tablet Multi-Pane Scaling & Final S21 FE / Honor Pad 10 QA | `[ ]` |
+
+---
+
 ## Key Features
 
 ### Today Sanctuary

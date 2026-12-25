@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.habitat.companion.v3.R
 import com.habitat.companion.v3.core.design.components.HabitatBossProgressBar
@@ -93,7 +94,7 @@ import kotlinx.serialization.json.Json
 enum class JourneyTab(val label: String) {
     MAP("Map"),
     SKILL_TREE("Skill Tree"),
-    STORY_RELICS("Story & Relics")
+    STORY_RELICS("Relics")
 }
 
 private val journeyGraphJson = Json { ignoreUnknownKeys = true }
@@ -311,7 +312,9 @@ fun JourneyScreen(
                                     text = tab.label,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (active) colors.gold else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }

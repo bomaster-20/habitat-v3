@@ -226,6 +226,7 @@ fun HubScreen(
 
     AnimatedContent(
         targetState = activeCategory,
+        contentKey = { it?.name ?: "HOME" },
         transitionSpec = {
             if (reducedMotion || tokens.simpleMode || tokens.motionScale <= 0.05f) {
                 fadeIn(tween(0)) togetherWith fadeOut(tween(0))

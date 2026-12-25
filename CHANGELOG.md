@@ -2,6 +2,24 @@
 
 All notable changes to **Habitat Companion V3** (`com.habitat.companion.v3`) are documented here.
 
+## [Unreleased] — Wave 1A
+
+29-wave Core-First doc sync, `MainActivity` de-god-file extraction into `app/` coordinators, typed pure-Kotlin `HabitatEventBus` spine (`core/domain/bus/`), and 4 surgical structural bug fixes. Room schema remains untouched at **v5 (`5.json`)**; **zero** new manifest permissions (12 total); **`113/113`** unit tests passing.
+
+### Added
+- **Typed Pure-Kotlin Event Bus (`core/domain/bus/`):** `HabitatEvent.kt` (`EventSource` enum + 33 immutable value-typed events) and `HabitatEventBus.kt` (`DefaultHabitatEventBus` with `replay = 0`, `extraBufferCapacity = 64`, `DROP_OLDEST`, and `ofType<T>()`).
+- **App Container & Coordinators (`app/`):** `HabitatAppContainer.kt`, `HabitatSpokeCoordinator.kt`, `HabitatBackupCoordinator.kt`, and `HabitatNavigationHost.kt`.
+- **Dedicated Tasks Route:** `feature/tasks/TasksScreen.kt` (minimal host reusing `ExpandableTaskCard` & `QuickAddTaskSheet`).
+- **Unit Tests:** `HabitatEventBusTest` (4 tests covering fan-out order, `ofType<T>()`, `replay = 0`, and overflow safety).
+
+### Changed
+- **Slimmed `MainActivity.kt`:** Reduced from `1,713` → `311` lines (thin lifecycle, edge-to-edge, `habitatv3://pair` deep-link, and activity-launcher host).
+- **Structural Fixes:** Routed `UiDestinationId.TASKS` to `TasksScreen` instead of `TodayScreen`; shortened `JourneyTab.STORY_RELICS` label to `"Relics"` with `TextOverflow.Ellipsis` + `softWrap = false`; added `contentKey` on `HubScreen`'s `AnimatedContent`.
+- **Docs:** Reconciled `README.md`, `docs/DESIGN_BIBLE.md`, `.agents/AGENTS.md`, and ADR-0002 to the locked 29-wave roadmap and Anti-Spaghetti Refactor Contract.
+
+### Removed
+- Deleted redundant `TodayTimelineStrip` composable (and 5 unused imports) from `ui/TodayTaskComponents.kt` so `TodayScreen` renders a single Calendar card (`CalendarSpokeCard`).
+
 ## [1.0.0-rc1] — 2026-12-25
 
 Slice 6 (Final Slice / Release Candidate 1): Encrypted LAN QR-code pairing (ECDH P-256 + HKDF-SHA256 + AES-256-GCM, zero `CAMERA` permission), passphrase-encrypted `.hbtenc` backups, lean host-pinned Google Drive `appDataFolder` REST client, R8 full-mode release hardening passing single-DEX (`classes.dex` count == 1, **3.35 MB**), lint clean (**0 errors**), and **109/109 passing unit tests**. Room schema remains untouched at **v5 (`5.json`)**; adds only `android.permission.ACCESS_NETWORK_STATE` (12 total).

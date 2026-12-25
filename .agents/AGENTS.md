@@ -1,5 +1,18 @@
 # AGENTS.md — Habitat Companion V3 (`habitat-v3`)
 
+## CRITICAL: Wave Execution Lock (Read First on Every New Chat)
+1. **NEVER auto-start, auto-continue, or chain into future waves.** Do not begin the next wave just because a previous wave completed or appears unchecked in `docs/DESIGN_BIBLE.md` or `README.md`.
+2. **Execute ONLY the single wave explicitly requested by the user**, deliver that wave's verification report, and **STOP immediately**.
+3. **29-Wave Core-First, Anti-Spaghetti Discipline:** Waves `1A–11` build and harden core engines, Room migrations, integration gateways, parsers, RPG engines, synergy glue, and tests with zero UI redesign churn. Phase 5 (`12A–12H`) handles visual design, animated chrome, pixel art sprites, dungeon canvas, and tablet multi-pane QA.
+4. **Mandatory Documentation Sync on every wave:** Whenever a wave completes, update its status and verified decisions in `docs/DESIGN_BIBLE.md`, `README.md`, `CHANGELOG.md`, and any impacted `docs/adr/*` file.
+
+## Anti-Spaghetti Refactor Contract (Enforced Every Wave)
+1. **Delete-as-you-replace:** Delete superseded dead code and unused imports immediately — never leave `OldFoo.kt`, `FooV2.kt`, or zombie composables behind.
+2. **Single Typed Event Bus (`core/domain/bus/`):** Cross-subsystem notifications flow through `HabitatEventBus` (`HabitatEvent` sealed interface, `replay = 0`, zero `android.*` imports) — never add cross-feature DAO or UI imports.
+3. **No God-files:** Keep `MainActivity.kt` as a thin lifecycle, edge-to-edge, deep-link (`habitatv3://pair`), and activity-launcher host. Place singletons/coordinators under `app/` and domain logic under `core/domain/`.
+4. **Lossless Room migrations only:** Never use `fallbackToDestructiveMigration()`, and always export Room schema JSON under `app/schemas/` whenever schema version increments.
+5. **Mandatory doc sync:** Every wave updates `README.md`, `docs/DESIGN_BIBLE.md`, `.agents/AGENTS.md` (if rules change), `CHANGELOG.md`, and affected ADRs before stopping.
+
 ## Project Identity
 - **App / Package:** Habitat Companion V3 (`com.habitat.companion.v3`) — side-by-side install; NEVER touch `habitat-companion-V2` or share runtime storage with V2.
 - **License:** `AGPL-3.0-or-later`. Preserve upstream notices in `NOTICE.md`. Reject proprietary/GPL-incompatible snippets.
