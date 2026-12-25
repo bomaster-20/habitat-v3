@@ -1,0 +1,86 @@
+name: Habitat V3 CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Test, Lint & R8 Single-DEX Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          # Use the open-source MIT caching provider (v6 default is proprietary)
+          cache-provider: basic
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.ref != 'refs/heads/main' }}
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Unit tests & Lint
+        run: ./gradlew testDebugUnitTest lintDebug --stacktrace --no-daemon
+
+      - name: Build R8-shrunk Release APK (unsigned)
+        run: ./gradlew :app:assembleRelease --stacktrace --no-daemon
+
+      - name: Verify single-DEX constraint (release APK)
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "ERROR: No release APK found"
+            exit 1
+          fi
+          echo "Inspecting: $APK"
+          DEX_FILES=$(unzip -Z1 "$APK" | grep -E '^classes[0-9]*\.dex$' || true)
+          echo "$DEX_FILES"
+          DEX_COUNT=$(echo "$DEX_FILES" | grep -c . || true)
+          if [ "$DEX_COUNT" -ne 1 ]; then
+            echo "ERROR: Expected exactly 1 DEX file in R8 release APK, found $DEX_COUNT"
+            exit 1
+          fi
+          echo "OK: Single-DEX release verified ($DEX_FILES)"
+
+      - name: Upload test & lint reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: debug-reports
+          path: |
+            **/build/reports/tests/testDebugUnitTest/
+            **/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload unsigned release APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: habitat-v3-unsigned-release
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          archive: false
+          if-no-files-found: warn
+          retention-days: 14
