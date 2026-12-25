@@ -72,6 +72,27 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Generate ephemeral debug keystore (if missing)
+        id: ephemeral_debug_ks
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f "debug.keystore" ]; then
+            echo "Generating ephemeral debug.keystore matching app/build.gradle.kts debugConfig."
+            keytool -genkeypair -noprompt \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -validity 10000 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -keystore "debug.keystore" \
+              -alias "androiddebugkey" \
+              -storepass "android" \
+              -keypass "android"
+            echo "generated=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "generated=false" >> "${GITHUB_OUTPUT}"
+          fi
+
       - name: Unit tests & Lint
         run: ./gradlew testDebugUnitTest lintDebug --stacktrace --no-daemon
 
@@ -153,20 +174,6 @@ jobs:
           else
             echo "Signing secrets not fully configured — publishing unsigned release APK + installable debug APK."
             cp "${UNSIGNED_APK}" "dist/habitat-v3-${TAG}-unsigned-release.apk"
-            if [ ! -f "debug.keystore" ]; then
-              echo "Generating ephemeral debug.keystore for :app:assembleDebug."
-              keytool -genkeypair -v \
-                -keystore "debug.keystore" \
-                -storetype JKS \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 365 \
-                -alias "androiddebugkey" \
-                -storepass "android" \
-                -keypass "android" \
-                -dname "CN=Habitat Debug,O=Habitat,C=US"
-              echo "generated_debug_keystore=true" >> "${GITHUB_OUTPUT}"
-            fi
             ./gradlew :app:assembleDebug --stacktrace --no-daemon
             DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
             if [ ! -f "${DEBUG_APK}" ]; then
@@ -180,13 +187,14 @@ jobs:
       - name: Clean up temporary keystore & aligned APK
         if: always()
         shell: bash
-        env:
-          GENERATED_DEBUG_KEYSTORE: ${{ steps.pack.outputs.generated_debug_keystore }}
         run: |
           rm -f "${RUNNER_TEMP}/release.jks" "${RUNNER_TEMP}/aligned.apk"
-          if [ "${GENERATED_DEBUG_KEYSTORE}" = "true" ]; then
-            rm -f "debug.keystore"
-          fi
+
+      - name: Clean up ephemeral debug keystore
+        if: always() && steps.ephemeral_debug_ks.outputs.generated == 'true'
+        shell: bash
+        run: |
+          rm -f "debug.keystore"
 
       - name: Generate SHA-256 checksums
         shell: bash
