@@ -46,16 +46,20 @@ jobs:
       - name: Build R8-shrunk Release APK (unsigned)
         run: ./gradlew :app:assembleRelease --stacktrace --no-daemon
 
-      - name: Verify single-DEX constraint (release APK)
+      - name: Verify single-DEX constraint & APK size (release APK)
         shell: bash
         run: |
           set -euo pipefail
-          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          if [ -z "$APK" ]; then
-            echo "ERROR: No release APK found"
+          APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: Expected release APK not found at $APK"
             exit 1
           fi
+          SIZE_BYTES=$(stat -c%s "$APK")
+          SIZE_MB=$(awk -v b="$SIZE_BYTES" 'BEGIN { printf "%.2f", b / 1000000 }')
+          SIZE_MIB=$(awk -v b="$SIZE_BYTES" 'BEGIN { printf "%.2f", b / 1048576 }')
           echo "Inspecting: $APK"
+          echo "APK size: ${SIZE_BYTES} bytes (${SIZE_MB} MB / ${SIZE_MIB} MiB)"
           DEX_FILES=$(unzip -Z1 "$APK" | grep -E '^classes[0-9]*\.dex$' || true)
           echo "$DEX_FILES"
           DEX_COUNT=$(echo "$DEX_FILES" | grep -c . || true)
