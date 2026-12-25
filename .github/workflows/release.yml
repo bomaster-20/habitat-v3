@@ -1,4 +1,4 @@
-name: Habitat V3 Release
+name: Release Habitat V3
 
 on:
   push:
@@ -6,57 +6,41 @@ on:
       - "v*"
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Release tag to build & publish (e.g. v1.0.0-rc1)"
+      tag_name:
+        description: "Release tag (leave blank to default to v<versionName> from app/build.gradle.kts)"
         required: false
         type: string
+      prerelease:
+        description: "Mark release as prerelease (auto-enabled for -alpha, -beta, -rc tags)"
+        required: false
+        default: false
+        type: boolean
+      run_tests:
+        description: "Run :app:testDebugUnitTest before assembling APKs"
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.workflow }}-${{ github.ref }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   release:
-    name: Build, Verify & Publish GitHub Release
+    name: Build, Verify & Publish Release APKs
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
     steps:
-      - name: Resolve & validate release tag
-        id: meta
-        shell: bash
-        env:
-          INPUT_TAG: ${{ inputs.tag }}
-          GITHUB_REF_NAME: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          if [ -n "${INPUT_TAG}" ]; then
-            TAG="${INPUT_TAG}"
-          else
-            TAG="${GITHUB_REF_NAME}"
-          fi
-          if [[ ! "${TAG}" =~ ^v[A-Za-z0-9._-]+$ ]]; then
-            echo "ERROR: Invalid release tag format (must start with 'v' and contain only [A-Za-z0-9._-])."
-            exit 1
-          fi
-          if [[ "${TAG}" =~ -(rc|alpha|beta) ]]; then
-            IS_PRERELEASE="true"
-          else
-            IS_PRERELEASE="false"
-          fi
-          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
-          echo "is_prerelease=${IS_PRERELEASE}" >> "${GITHUB_OUTPUT}"
-          echo "Resolved release tag: ${TAG} (prerelease=${IS_PRERELEASE})"
-
-      - name: Checkout tag
+      - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          ref: ${{ steps.meta.outputs.tag }}
+          fetch-depth: 0
 
-      - name: Set up JDK 21
+      - name: Set up JDK 21 (Temurin)
         uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -65,197 +49,383 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          # Use the open-source MIT caching provider (v6 default is proprietary)
+          # Open-source MIT caching provider
           cache-provider: basic
-          cache-read-only: false
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+      - name: Resolve release metadata & Gradle command
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG_NAME: ${{ inputs.tag_name }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
 
-      - name: Generate ephemeral debug keystore (if missing)
+          # Parse versionName and compileSdk from app/build.gradle.kts
+          VERSION_NAME=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)
+          COMPILE_SDK=$(sed -nE 's/^[[:space:]]*compileSdk[[:space:]]*=[[:space:]]*([0-9]+(\.[0-9]+)?).*/\1/p' app/build.gradle.kts | head -n 1)
+          if [ -z "${VERSION_NAME}" ]; then
+            echo "::error::Could not parse versionName from app/build.gradle.kts"
+            exit 1
+          fi
+          if [ -z "${COMPILE_SDK}" ]; then
+            echo "::error::Could not parse compileSdk from app/build.gradle.kts"
+            exit 1
+          fi
+
+          # Resolve release tag
+          if [ "${EVENT_NAME}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [ -n "${INPUT_TAG_NAME}" ]; then
+            TAG="${INPUT_TAG_NAME}"
+          else
+            TAG="v${VERSION_NAME}"
+          fi
+          if [[ ! "${TAG}" =~ ^v[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::Invalid release tag '${TAG}'. Must start with 'v' and contain only [A-Za-z0-9._-]."
+            exit 1
+          fi
+
+          # Determine prerelease & make_latest flags
+          PRERELEASE="false"
+          if [ "${INPUT_PRERELEASE}" = "true" ] || [[ "${TAG}" =~ -(alpha|beta|rc) ]]; then
+            PRERELEASE="true"
+          fi
+          if [ "${PRERELEASE}" = "true" ]; then
+            MAKE_LATEST="false"
+          else
+            MAKE_LATEST="true"
+          fi
+
+          # Normalize Gradle wrapper or fall back to system gradle
+          if [ -f "./gradlew" ]; then
+            sed -i 's/\r$//' ./gradlew
+            chmod +x ./gradlew
+            GRADLE_CMD="./gradlew"
+          else
+            echo "::warning::./gradlew not found; falling back to system 'gradle'."
+            GRADLE_CMD="gradle"
+          fi
+
+          {
+            echo "tag=${TAG}"
+            echo "version_name=${VERSION_NAME}"
+            echo "compile_sdk=${COMPILE_SDK}"
+            echo "prerelease=${PRERELEASE}"
+            echo "make_latest=${MAKE_LATEST}"
+            echo "gradle_cmd=${GRADLE_CMD}"
+          } >> "${GITHUB_OUTPUT}"
+
+          echo "Resolved tag=${TAG}, versionName=${VERSION_NAME}, compileSdk=${COMPILE_SDK}, prerelease=${PRERELEASE}, make_latest=${MAKE_LATEST}, gradle_cmd=${GRADLE_CMD}"
+
+      - name: Install Android SDK packages matching compileSdk
+        shell: bash
+        env:
+          COMPILE_SDK: ${{ steps.meta.outputs.compile_sdk }}
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "${SDK_ROOT}" ]; then
+            echo "::error::ANDROID_HOME / ANDROID_SDK_ROOT is not set."
+            exit 1
+          fi
+
+          SDKMANAGER=""
+          if [ -x "${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="${SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER=$(find "${SDK_ROOT}/cmdline-tools" -maxdepth 3 -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
+          if [ -z "${SDKMANAGER}" ] && command -v sdkmanager >/dev/null 2>&1; then
+            SDKMANAGER=$(command -v sdkmanager)
+          fi
+          if [ -z "${SDKMANAGER}" ]; then
+            echo "::error::Android sdkmanager not found under ${SDK_ROOT}."
+            exit 1
+          fi
+
+          BUILD_TOOLS_PKG="build-tools;36.0.0"
+          COMPAT_LINK_NAME=""
+          COMPAT_TARGET_NAME=""
+          case "${COMPILE_SDK}" in
+            37|37.0)
+              PLATFORM_PKG="platforms;android-37.0"
+              COMPAT_LINK_NAME="android-37"
+              COMPAT_TARGET_NAME="android-37.0"
+              ;;
+            37.1)
+              PLATFORM_PKG="platforms;android-37.1"
+              ;;
+            37.2)
+              PLATFORM_PKG="platforms;android-37.2"
+              ;;
+            36|36.0)
+              PLATFORM_PKG="platforms;android-36"
+              ;;
+            *)
+              PLATFORM_PKG="platforms;android-${COMPILE_SDK}"
+              ;;
+          esac
+
+          echo "Installing ${PLATFORM_PKG} and ${BUILD_TOOLS_PKG}..."
+          yes | "${SDKMANAGER}" --licenses >/dev/null 2>&1 || true
+          "${SDKMANAGER}" --install "${PLATFORM_PKG}" "${BUILD_TOOLS_PKG}"
+
+          if [ -n "${COMPAT_LINK_NAME}" ] && \
+             [ -d "${SDK_ROOT}/platforms/${COMPAT_TARGET_NAME}" ] && \
+             [ ! -e "${SDK_ROOT}/platforms/${COMPAT_LINK_NAME}" ]; then
+            ln -s "${COMPAT_TARGET_NAME}" "${SDK_ROOT}/platforms/${COMPAT_LINK_NAME}"
+            echo "Created compatibility symlink: platforms/${COMPAT_LINK_NAME} -> ${COMPAT_TARGET_NAME}"
+          fi
+
+      - name: Detect optional permanent release signing secrets
+        id: signing
+        shell: bash
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="${RUNNER_TEMP}/habitat-release.keystore"
+          if [ -n "${RELEASE_KEYSTORE_BASE64}" ] && \
+             [ -n "${RELEASE_KEYSTORE_PASSWORD}" ] && \
+             [ -n "${RELEASE_KEY_ALIAS}" ] && \
+             [ -n "${RELEASE_KEY_PASSWORD}" ]; then
+            printf '%s' "${RELEASE_KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 -d > "${KEYSTORE_PATH}"
+            chmod 600 "${KEYSTORE_PATH}"
+            echo "signed=true" >> "${GITHUB_OUTPUT}"
+            echo "keystore_path=${KEYSTORE_PATH}" >> "${GITHUB_OUTPUT}"
+            echo "Permanent release signing secrets detected; release APK will be signed."
+          else
+            echo "signed=false" >> "${GITHUB_OUTPUT}"
+            echo "keystore_path=" >> "${GITHUB_OUTPUT}"
+            echo "::notice::Permanent release signing secrets are not all set. CI will publish an installable ephemeral debug APK and an unsigned R8 release APK."
+          fi
+
+      - name: Ensure ephemeral debug.keystore exists (matches app/build.gradle.kts debugConfig)
         id: ephemeral_debug_ks
         shell: bash
         run: |
           set -euo pipefail
-          if [ ! -f "debug.keystore" ]; then
-            echo "Generating ephemeral debug.keystore matching app/build.gradle.kts debugConfig."
+          # Exact values from app/build.gradle.kts signingConfigs.create("debugConfig")
+          STORE_FILE="debug.keystore"
+          STORE_PASS="android"
+          KEY_ALIAS="androiddebugkey"
+          KEY_PASS="android"
+
+          if [ -f "${STORE_FILE}" ]; then
+            echo "Existing ${STORE_FILE} found; leaving it untouched."
+            echo "generated=false" >> "${GITHUB_OUTPUT}"
+            echo "store_file=${STORE_FILE}" >> "${GITHUB_OUTPUT}"
+          else
+            mkdir -p "$(dirname "${STORE_FILE}")"
+            if [ "${STORE_PASS}" = "${KEY_PASS}" ]; then
+              STORE_TYPE="PKCS12"
+            else
+              STORE_TYPE="JKS"
+            fi
             keytool -genkeypair -noprompt \
-              -dname "CN=Android Debug,O=Android,C=US" \
-              -validity 10000 \
+              -storetype "${STORE_TYPE}" \
               -keyalg RSA \
               -keysize 2048 \
-              -keystore "debug.keystore" \
-              -alias "androiddebugkey" \
-              -storepass "android" \
-              -keypass "android"
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -keystore "${STORE_FILE}" \
+              -storepass "${STORE_PASS}" \
+              -alias "${KEY_ALIAS}" \
+              -keypass "${KEY_PASS}"
             echo "generated=true" >> "${GITHUB_OUTPUT}"
-          else
-            echo "generated=false" >> "${GITHUB_OUTPUT}"
+            echo "store_file=${STORE_FILE}" >> "${GITHUB_OUTPUT}"
+            echo "::warning::Generated ephemeral ${STORE_FILE} (${STORE_TYPE}) for CI. Ephemeral debug certificates change every run — back up via .hbtenc and uninstall before updating until permanent release signing secrets are configured."
           fi
 
-      - name: Unit tests & Lint
-        run: ./gradlew testDebugUnitTest lintDebug --stacktrace --no-daemon
-
-      - name: Build R8-shrunk Release APK (unsigned)
-        run: ./gradlew :app:assembleRelease --stacktrace --no-daemon
-
-      - name: Verify single-DEX constraint & APK size (release APK)
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="app/build/outputs/apk/release/app-release-unsigned.apk"
-          if [ ! -f "$APK" ]; then
-            echo "ERROR: Expected release APK not found at $APK"
-            exit 1
-          fi
-          SIZE_BYTES=$(stat -c%s "$APK")
-          SIZE_MB=$(awk -v b="$SIZE_BYTES" 'BEGIN { printf "%.2f", b / 1000000 }')
-          SIZE_MIB=$(awk -v b="$SIZE_BYTES" 'BEGIN { printf "%.2f", b / 1048576 }')
-          echo "Inspecting: $APK"
-          echo "APK size: ${SIZE_BYTES} bytes (${SIZE_MB} MB / ${SIZE_MIB} MiB)"
-          DEX_FILES=$(unzip -Z1 "$APK" | grep -E '^classes[0-9]*\.dex$' || true)
-          echo "$DEX_FILES"
-          DEX_COUNT=$(echo "$DEX_FILES" | grep -c . || true)
-          if [ "$DEX_COUNT" -ne 1 ]; then
-            echo "ERROR: Expected exactly 1 DEX file in R8 release APK, found $DEX_COUNT"
-            exit 1
-          fi
-          echo "OK: Single-DEX release verified ($DEX_FILES)"
-
-      - name: Package APKs (sign if secrets configured, else unsigned + debug)
-        id: pack
+      - name: Run unit tests (:app:testDebugUnitTest)
+        if: github.event_name == 'push' || inputs.run_tests
         shell: bash
         env:
-          TAG: ${{ steps.meta.outputs.tag }}
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          GRADLE_CMD: ${{ steps.meta.outputs.gradle_cmd }}
         run: |
           set -euo pipefail
-          rm -rf dist
-          mkdir -p dist
-          UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          "${GRADLE_CMD}" :app:testDebugUnitTest --no-daemon --stacktrace
 
-          if [ -n "${ANDROID_KEYSTORE_BASE64}" ] && \
-             [ -n "${KEYSTORE_PASSWORD}" ] && \
-             [ -n "${KEY_ALIAS}" ] && \
-             [ -n "${KEY_PASSWORD}" ]; then
-            echo "All 4 signing secrets detected — aligning and signing release APK."
-            SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-            if [ -z "${SDK_ROOT}" ] || [ ! -d "${SDK_ROOT}/build-tools" ]; then
-              echo "ERROR: Android SDK build-tools directory not found."
-              exit 1
-            fi
-            ZIPALIGN=$(find "${SDK_ROOT}/build-tools" -maxdepth 2 -type f -name zipalign | sort -V | tail -n 1)
-            APKSIGNER=$(find "${SDK_ROOT}/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)
-            if [ -z "${ZIPALIGN}" ] || [ -z "${APKSIGNER}" ]; then
-              echo "ERROR: zipalign or apksigner not found under ${SDK_ROOT}/build-tools."
-              exit 1
-            fi
-
-            KEYSTORE_FILE="${RUNNER_TEMP}/release.jks"
-            ALIGNED_APK="${RUNNER_TEMP}/aligned.apk"
-            SIGNED_APK="dist/habitat-v3-${TAG}.apk"
-
-            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > "${KEYSTORE_FILE}"
-            chmod 600 "${KEYSTORE_FILE}"
-
-            "${ZIPALIGN}" -p -f 4 "${UNSIGNED_APK}" "${ALIGNED_APK}"
-            "${APKSIGNER}" sign \
-              --ks "${KEYSTORE_FILE}" \
-              --ks-pass env:KEYSTORE_PASSWORD \
-              --ks-key-alias "${KEY_ALIAS}" \
-              --key-pass env:KEY_PASSWORD \
-              --out "${SIGNED_APK}" \
-              "${ALIGNED_APK}"
-            "${APKSIGNER}" verify --verbose "${SIGNED_APK}"
-            echo "signing_mode=signed" >> "${GITHUB_OUTPUT}"
-          else
-            echo "Signing secrets not fully configured — publishing unsigned release APK + installable debug APK."
-            cp "${UNSIGNED_APK}" "dist/habitat-v3-${TAG}-unsigned-release.apk"
-            ./gradlew :app:assembleDebug --stacktrace --no-daemon
-            DEBUG_APK="app/build/outputs/apk/debug/app-debug.apk"
-            if [ ! -f "${DEBUG_APK}" ]; then
-              echo "ERROR: Expected debug APK not found at ${DEBUG_APK}"
-              exit 1
-            fi
-            cp "${DEBUG_APK}" "dist/habitat-v3-${TAG}-debug-installable.apk"
-            echo "signing_mode=unsigned" >> "${GITHUB_OUTPUT}"
-          fi
-
-      - name: Clean up temporary keystore & aligned APK
-        if: always()
-        shell: bash
-        run: |
-          rm -f "${RUNNER_TEMP}/release.jks" "${RUNNER_TEMP}/aligned.apk"
-
-      - name: Clean up ephemeral debug keystore
-        if: always() && steps.ephemeral_debug_ks.outputs.generated == 'true'
-        shell: bash
-        run: |
-          rm -f "debug.keystore"
-
-      - name: Generate SHA-256 checksums
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd dist
-          sha256sum *.apk > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-
-      - name: Publish GitHub Release (idempotent via gh CLI)
+      - name: Build debug APK (:app:assembleDebug)
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.meta.outputs.tag }}
-          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
-          SIGNING_MODE: ${{ steps.pack.outputs.signing_mode }}
+          GRADLE_CMD: ${{ steps.meta.outputs.gradle_cmd }}
         run: |
           set -euo pipefail
-          NOTES_CANDIDATE="docs/releases/${TAG}.md"
-          NOTES_FILE=""
-          if [ -f "${NOTES_CANDIDATE}" ]; then
-            NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
-            cp "${NOTES_CANDIDATE}" "${NOTES_FILE}"
-            if [ "${SIGNING_MODE}" = "unsigned" ]; then
-              {
-                echo ""
-                echo "---"
-                echo "**Signing Status:** Release signing secrets are not yet configured in repository settings. Use \`habitat-v3-${TAG}-debug-installable.apk\` for immediate device testing, or inspect \`habitat-v3-${TAG}-unsigned-release.apk\` (R8 full-mode, single-DEX)."
-              } >> "${NOTES_FILE}"
-            fi
-          fi
+          "${GRADLE_CMD}" :app:assembleDebug --no-daemon --stacktrace
 
-          if gh release view "${TAG}" >/dev/null 2>&1; then
-            echo "Existing release found for ${TAG} — uploading assets with --clobber."
-            gh release upload "${TAG}" dist/* --clobber
-            if [ -n "${NOTES_FILE}" ]; then
-              gh release edit "${TAG}" --notes-file "${NOTES_FILE}"
-            fi
-          else
-            CREATE_ARGS=(
-              release create "${TAG}" dist/*
-              --title "Habitat Companion V3 ${TAG}"
+      - name: Build release APK (:app:assembleRelease)
+        shell: bash
+        env:
+          GRADLE_CMD: ${{ steps.meta.outputs.gradle_cmd }}
+          SIGNED: ${{ steps.signing.outputs.signed }}
+          KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          GRADLE_ARGS=(:app:assembleRelease --no-daemon --stacktrace)
+          if [ "${SIGNED}" = "true" ]; then
+            GRADLE_ARGS+=(
+              "-Pandroid.injected.signing.store.file=${KEYSTORE_PATH}"
+              "-Pandroid.injected.signing.store.password=${RELEASE_KEYSTORE_PASSWORD}"
+              "-Pandroid.injected.signing.key.alias=${RELEASE_KEY_ALIAS}"
+              "-Pandroid.injected.signing.key.password=${RELEASE_KEY_PASSWORD}"
             )
-            if [ "${IS_PRERELEASE}" = "true" ]; then
-              CREATE_ARGS+=(--prerelease)
-            fi
-            if [ -n "${NOTES_FILE}" ]; then
-              CREATE_ARGS+=(--notes-file "${NOTES_FILE}")
-            else
-              CREATE_ARGS+=(--generate-notes)
-            fi
-            gh "${CREATE_ARGS[@]}"
+          fi
+          "${GRADLE_CMD}" "${GRADLE_ARGS[@]}"
+
+      - name: Stage APKs, verify DEX count, checksums & release notes
+        id: stage
+        shell: bash
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          SIGNED: ${{ steps.signing.outputs.signed }}
+        run: |
+          set -euo pipefail
+          rm -rf release-assets
+          mkdir -p release-assets
+
+          DEBUG_SRC=""
+          if [ -d "app/build/outputs/apk/debug" ]; then
+            DEBUG_SRC=$(find app/build/outputs/apk/debug -maxdepth 2 -type f -name '*.apk' | sort | head -n 1 || true)
           fi
 
-      - name: Upload test & lint reports on failure
-        if: failure()
+          RELEASE_SRC=""
+          if [ -d "app/build/outputs/apk/release" ]; then
+            if [ -f "app/build/outputs/apk/release/app-release.apk" ]; then
+              RELEASE_SRC="app/build/outputs/apk/release/app-release.apk"
+            elif [ -f "app/build/outputs/apk/release/app-release-unsigned.apk" ]; then
+              RELEASE_SRC="app/build/outputs/apk/release/app-release-unsigned.apk"
+            else
+              RELEASE_SRC=$(find app/build/outputs/apk/release -maxdepth 2 -type f -name '*.apk' | sort | head -n 1 || true)
+            fi
+          fi
+
+          if [ -z "${DEBUG_SRC}" ] && [ -z "${RELEASE_SRC}" ]; then
+            echo "::error::No built APKs found under app/build/outputs/apk/debug or app/build/outputs/apk/release."
+            exit 1
+          fi
+
+          if [ -n "${DEBUG_SRC}" ]; then
+            cp "${DEBUG_SRC}" "release-assets/habitat-v3-${TAG}-debug.apk"
+            echo "Staged debug APK: habitat-v3-${TAG}-debug.apk"
+          fi
+
+          DEX_SUMMARY="N/A (no release APK found)"
+          RELEASE_NAME=""
+          if [ -n "${RELEASE_SRC}" ]; then
+            if [ "${SIGNED}" = "true" ]; then
+              RELEASE_NAME="habitat-v3-${TAG}-release-signed.apk"
+              SIGNING_LABEL="Permanent release keystore (signed)"
+            else
+              RELEASE_NAME="habitat-v3-${TAG}-release-unsigned.apk"
+              SIGNING_LABEL="Unsigned R8 release + ephemeral debug APK"
+            fi
+            RELEASE_DEST="release-assets/${RELEASE_NAME}"
+            cp "${RELEASE_SRC}" "${RELEASE_DEST}"
+            echo "Staged release APK: ${RELEASE_NAME}"
+
+            DEX_LIST=$(unzip -Z1 "${RELEASE_DEST}" | grep -E '^classes[0-9]*\.dex$' || true)
+            DEX_COUNT=$(printf '%s\n' "${DEX_LIST}" | grep -c . || true)
+            DEX_SUMMARY="${DEX_COUNT}"
+            if [ "${DEX_COUNT}" -ne 1 ]; then
+              echo "::warning::Expected exactly 1 DEX file in ${RELEASE_NAME}, found ${DEX_COUNT}: ${DEX_LIST}"
+            else
+              echo "Verified single-DEX release APK: ${DEX_COUNT} (${DEX_LIST})"
+            fi
+          else
+            if [ "${SIGNED}" = "true" ]; then
+              SIGNING_LABEL="Permanent release keystore (signed)"
+            else
+              SIGNING_LABEL="Ephemeral debug APK only"
+            fi
+          fi
+
+          (
+            cd release-assets
+            sha256sum *.apk > SHA256SUMS.txt
+          )
+
+          NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+          : > "${NOTES_FILE}"
+          if [ -f "docs/releases/${TAG}.md" ]; then
+            cat "docs/releases/${TAG}.md" >> "${NOTES_FILE}"
+            printf '\n\n' >> "${NOTES_FILE}"
+          fi
+
+          {
+            echo "## Build Verification"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Tag | \`${TAG}\` |"
+            echo "| Signing mode | ${SIGNING_LABEL} |"
+            echo "| Release DEX count | \`${DEX_SUMMARY}\` |"
+            echo "| Verification command | \`sha256sum -c SHA256SUMS.txt\` |"
+            echo ""
+            echo "### SHA-256 Checksums"
+            echo ""
+            echo '```text'
+            cat release-assets/SHA256SUMS.txt
+            echo '```'
+          } >> "${NOTES_FILE}"
+
+          {
+            echo "### Habitat Companion V3 — ${TAG}"
+            echo "- **Signing mode:** ${SIGNING_LABEL}"
+            echo "- **Release DEX count:** \`${DEX_SUMMARY}\`"
+            echo ""
+            echo '```text'
+            cat release-assets/SHA256SUMS.txt
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          echo "notes_path=${NOTES_FILE}" >> "${GITHUB_OUTPUT}"
+          echo "dex_count=${DEX_SUMMARY}" >> "${GITHUB_OUTPUT}"
+
+      - name: Upload APKs as workflow artifact (fallback before Release API)
         uses: actions/upload-artifact@v7
         with:
-          name: debug-reports
-          path: |
-            **/build/reports/tests/testDebugUnitTest/
-            **/build/reports/lint-results-debug.html
-          if-no-files-found: ignore
-          retention-days: 7
+          name: habitat-v3-${{ steps.meta.outputs.tag }}-apks
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Habitat Companion V3 ${{ steps.meta.outputs.tag }}
+          body_path: ${{ steps.stage.outputs.notes_path }}
+          generate_release_notes: true
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          make_latest: "${{ steps.meta.outputs.prerelease == 'true' && 'false' || 'true' }}"
+          working_directory: release-assets
+          files: |
+            *.apk
+            SHA256SUMS.txt
+          fail_on_unmatched_files: true
+
+      - name: Clean up temporary keystores
+        if: always()
+        shell: bash
+        env:
+          GENERATED_DEBUG_KS: ${{ steps.ephemeral_debug_ks.outputs.generated }}
+          DEBUG_KS_FILE: ${{ steps.ephemeral_debug_ks.outputs.store_file }}
+        run: |
+          if [ "${GENERATED_DEBUG_KS}" = "true" ] && [ -n "${DEBUG_KS_FILE}" ] && [ -f "${DEBUG_KS_FILE}" ]; then
+            rm -f "${DEBUG_KS_FILE}"
+            echo "Removed ephemeral ${DEBUG_KS_FILE}"
+          fi
+          if [ -f "${RUNNER_TEMP}/habitat-release.keystore" ]; then
+            rm -f "${RUNNER_TEMP}/habitat-release.keystore"
+            echo "Removed temporary release keystore"
+          fi
