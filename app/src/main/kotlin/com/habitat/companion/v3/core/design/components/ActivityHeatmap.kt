@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.unit.dp
 import com.habitat.companion.v3.core.design.theme.LocalHabitatColors
 import com.habitat.companion.v3.core.design.theme.tabular
@@ -29,7 +30,6 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
-import java.util.Locale
 
 /**
  * 12-week GitHub-style Activity Heatmap powered by com.kizitonwose.calendar:compose:2.10.1 (MIT).
@@ -63,6 +63,7 @@ fun HabitatActivityHeatmap(
         )
     }
     val totalCompleted = remember(countsByDate) { countsByDate.values.sum() }
+    val activeLocale = LocalLocale.current.platformLocale
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -88,7 +89,7 @@ fun HabitatActivityHeatmap(
             modifier = Modifier.fillMaxWidth(),
             monthHeader = { month ->
                 Text(
-                    text = month.yearMonth.month.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                    text = month.yearMonth.month.getDisplayName(TextStyle.SHORT, activeLocale),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 4.dp, start = 2.dp)
@@ -96,7 +97,7 @@ fun HabitatActivityHeatmap(
             },
             weekHeader = { dayOfWeek ->
                 Text(
-                    text = dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
+                    text = dayOfWeek.getDisplayName(TextStyle.NARROW, activeLocale),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier

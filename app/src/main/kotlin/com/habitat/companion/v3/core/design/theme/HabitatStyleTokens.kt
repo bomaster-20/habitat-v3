@@ -65,7 +65,7 @@ data class HabitatStyleTokens(
             RoundedCornerShape(cornerRadius)
         }
 
-    fun borderStroke(defaultBorder: Color, accentBorder: Color): BorderStroke? = when (borderStyle) {
+    fun borderStroke(defaultBorder: Color, accentBorder: Color = defaultBorder): BorderStroke? = when (borderStyle) {
         BorderStyle.NONE -> null
         BorderStyle.HAIRLINE -> if (borderWidthDp > 0.dp) BorderStroke(borderWidthDp, defaultBorder) else null
         BorderStyle.ACCENT -> if (borderWidthDp > 0.dp) BorderStroke(borderWidthDp, accentBorder.copy(alpha = 0.65f)) else null

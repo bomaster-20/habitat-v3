@@ -69,8 +69,10 @@ import com.habitat.companion.v3.core.domain.integration.ActivityEvent
 import com.habitat.companion.v3.core.domain.model.IntegrationId
 import com.habitat.companion.v3.core.domain.rpg.BossDamageEngine
 import com.habitat.companion.v3.core.domain.rpg.BossState
+import com.habitat.companion.v3.core.domain.rpg.DungeonMapGenerator
 import com.habitat.companion.v3.core.domain.rpg.HabitatTask
 import com.habitat.companion.v3.core.domain.rpg.RelicReward
+import com.habitat.companion.v3.feature.rpg.DungeonMiniPathBar
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -115,6 +117,10 @@ fun TodayScreen(
     lastUnlockedRelic: RelicReward?,
     onDismissRelicDialog: () -> Unit,
     burstKey: Int,
+    dungeonCurrentLayer: Int = 0,
+    dungeonLayerCount: Int = DungeonMapGenerator.LAYER_COUNT,
+    dungeonStepsReady: Int = 0,
+    curboxFocusActive: Boolean = false,
     onOpenBosses: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -256,23 +262,22 @@ fun TodayScreen(
                                     style = MaterialTheme.typography.titleLarge.tabular(),
                                     color = if (activeBoss.defeated) colors.positive else colors.gold
                                 )
-                                val hpFraction = if (activeBoss.maxHp > 0) {
-                                    activeBoss.currentHp.toFloat() / activeBoss.maxHp.toFloat()
-                                } else 0f
-                                HabitatBossProgressBar(
-                                    progress = hpFraction,
-                                    color = if (activeBoss.defeated) colors.positive else colors.gold
-                                )
                             } else {
                                 Text(
-                                    text = "Open Dungeon",
+                                    text = "Open Journey",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
+                            DungeonMiniPathBar(
+                                layerCount = dungeonLayerCount,
+                                currentLayer = dungeonCurrentLayer,
+                                bossDefeated = activeBoss?.defeated == true,
+                                curboxFocusActive = curboxFocusActive
+                            )
                             Text(
-                                text = "Tap for Bosses →",
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "$dungeonStepsReady step${if (dungeonStepsReady == 1) "" else "s"} ready • Open →",
+                                style = MaterialTheme.typography.labelSmall.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }

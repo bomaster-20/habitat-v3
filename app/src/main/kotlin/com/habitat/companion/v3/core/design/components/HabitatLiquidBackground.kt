@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -62,22 +63,28 @@ fun HabitatLiquidBackground(
         0.7f
     }
 
+    val tintStrength = (tokens.vibrancy * 0.14f).coerceIn(0.03f, 0.22f)
+    val tintedColors = remember(colors.gold, colors.positive, tintStrength) {
+        listOf(
+            colors.gold.copy(alpha = tintStrength * 0.7f),
+            Color.Transparent,
+            colors.positive.copy(alpha = tintStrength * 0.45f)
+        )
+    }
+    val radialColors1 = remember(colors.gold, tintStrength) {
+        listOf(colors.gold.copy(alpha = tintStrength), Color.Transparent)
+    }
+    val radialColors2 = remember(colors.positive, tintStrength) {
+        listOf(colors.positive.copy(alpha = tintStrength * 0.9f), Color.Transparent)
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawRect(color = baseColor)
-            val tintStrength = (tokens.vibrancy * 0.14f).coerceIn(0.03f, 0.22f)
             when (tokens.backgroundStyle) {
                 BackgroundStyle.SOLID -> Unit
                 BackgroundStyle.TINTED -> {
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                colors.gold.copy(alpha = tintStrength * 0.7f),
-                                Color.Transparent,
-                                colors.positive.copy(alpha = tintStrength * 0.45f)
-                            )
-                        )
-                    )
+                    drawRect(brush = Brush.verticalGradient(colors = tintedColors))
                 }
                 BackgroundStyle.ANIMATED_LIQUID_GRADIENT -> {
                     val w = size.width
@@ -94,10 +101,7 @@ fun HabitatLiquidBackground(
                     )
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(
-                                colors.gold.copy(alpha = tintStrength),
-                                Color.Transparent
-                            ),
+                            colors = radialColors1,
                             center = c1,
                             radius = radius1
                         ),
@@ -106,10 +110,7 @@ fun HabitatLiquidBackground(
                     )
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(
-                                colors.positive.copy(alpha = tintStrength * 0.9f),
-                                Color.Transparent
-                            ),
+                            colors = radialColors2,
                             center = c2,
                             radius = radius2
                         ),

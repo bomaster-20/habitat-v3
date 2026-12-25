@@ -185,3 +185,81 @@ interface WorkoutSessionDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnore(session: WorkoutSessionEntity): Long
 }
+
+@Dao
+interface DungeonRunDao {
+    @Query("SELECT * FROM dungeon_runs ORDER BY startedAtEpochMs DESC")
+    fun observeAll(): Flow<List<DungeonRunEntity>>
+
+    @Query("SELECT * FROM dungeon_runs ORDER BY startedAtEpochMs DESC")
+    suspend fun getAllOnce(): List<DungeonRunEntity>
+
+    @Query("SELECT * FROM dungeon_runs WHERE runId = :runId LIMIT 1")
+    suspend fun getById(runId: String): DungeonRunEntity?
+
+    @Query("SELECT * FROM dungeon_runs WHERE isBossDefeated = 0 ORDER BY startedAtEpochMs DESC LIMIT 1")
+    suspend fun getActiveRun(): DungeonRunEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(run: DungeonRunEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(runs: List<DungeonRunEntity>)
+
+    @Query("DELETE FROM dungeon_runs")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface SkillUnlockDao {
+    @Query("SELECT * FROM skill_unlocks ORDER BY unlockedAtEpochMs ASC")
+    fun observeAll(): Flow<List<SkillUnlockEntity>>
+
+    @Query("SELECT * FROM skill_unlocks ORDER BY unlockedAtEpochMs ASC")
+    suspend fun getAllOnce(): List<SkillUnlockEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(unlock: SkillUnlockEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIgnore(unlocks: List<SkillUnlockEntity>)
+
+    @Query("DELETE FROM skill_unlocks")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface StoryUnlockDao {
+    @Query("SELECT * FROM story_unlocks ORDER BY unlockedAtEpochMs ASC")
+    fun observeAll(): Flow<List<StoryUnlockEntity>>
+
+    @Query("SELECT * FROM story_unlocks ORDER BY unlockedAtEpochMs ASC")
+    suspend fun getAllOnce(): List<StoryUnlockEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(unlock: StoryUnlockEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIgnore(unlocks: List<StoryUnlockEntity>)
+
+    @Query("DELETE FROM story_unlocks")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface OwnedBoonDao {
+    @Query("SELECT * FROM owned_boons ORDER BY draftedAtEpochMs ASC")
+    fun observeAll(): Flow<List<OwnedBoonEntity>>
+
+    @Query("SELECT * FROM owned_boons ORDER BY draftedAtEpochMs ASC")
+    suspend fun getAllOnce(): List<OwnedBoonEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(boon: OwnedBoonEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAllIgnore(boons: List<OwnedBoonEntity>)
+
+    @Query("DELETE FROM owned_boons")
+    suspend fun deleteAll()
+}

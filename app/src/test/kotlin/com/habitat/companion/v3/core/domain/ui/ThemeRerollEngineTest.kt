@@ -48,4 +48,19 @@ class ThemeRerollEngineTest {
         assertEquals(2, HabitatBuiltInPresets.bossThemeSlots.size)
         assertEquals(4, HabitatBuiltInPresets.all.size)
     }
+
+    @Test
+    fun wcagContrastRatio_usesModern004045LinearizationThreshold() {
+        val blackWhite = ThemeRerollEngine.contrastRatio(0xFF000000L, 0xFFFFFFFFL)
+        assertEquals(21.0, blackWhite, 0.01)
+
+        // 0x0A = 10/255 ≈ 0.0392157 (below 0.04045) -> linear 0.0392157 / 12.92 = 0.00303527
+        // Ratio against pure black (L=0): (0.00303527 + 0.05) / 0.05 ≈ 1.0607
+        val nearThreshold = ThemeRerollEngine.contrastRatio(0xFF0A0A0AL, 0xFF000000L)
+        assertEquals(1.0607, nearThreshold, 0.002)
+
+        // White vs pure black identical check
+        val sameColor = ThemeRerollEngine.contrastRatio(0xFF123456L, 0xFF123456L)
+        assertEquals(1.0, sameColor, 0.0001)
+    }
 }

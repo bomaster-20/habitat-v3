@@ -2,6 +2,75 @@
 
 All notable changes to **Habitat Companion V3** (`com.habitat.companion.v3`) are documented here.
 
+## [1.0.0-rc1] — 2026-12-25
+
+Slice 6 (Final Slice / Release Candidate 1): Encrypted LAN QR-code pairing (ECDH P-256 + HKDF-SHA256 + AES-256-GCM, zero `CAMERA` permission), passphrase-encrypted `.hbtenc` backups, lean host-pinned Google Drive `appDataFolder` REST client, R8 full-mode release hardening passing single-DEX (`classes.dex` count == 1, **3.35 MB**), lint clean (**0 errors**), and **109/109 passing unit tests**. Room schema remains untouched at **v5 (`5.json`)**; adds only `android.permission.ACCESS_NETWORK_STATE` (12 total).
+
+### Added
+- **Encrypted LAN QR Pairing (`core/domain/sync/`, `core/data/sync/`):**
+  - `LanPairingModels.kt`: ephemeral `habitatv3://pair?...` URI encode/decode, RFC1918/link-local/loopback host allow-list, TTL expiry, seen-nonce replay guard, and `PairedDeviceRecord` revocation registry (zero `android.*` imports).
+  - `LanSyncCrypto.kt`: native-API ECDH P-256 (`secp256r1`), RFC 5869 HKDF-SHA256, and `AES-256-GCM` framed transport with monotonic per-direction sequence counters (zero BouncyCastle).
+  - `LanSyncMerger.kt`: deterministic field-level LWW / monotonic-union merger across tasks, subtasks, bosses, relics, dungeon runs, skill/story/boon unlocks, and sliding-window deduplicated transactions.
+  - `LanSyncTransport.kt` & `QrCodeRenderer.kt`: foreground-only on-demand `ServerSocket`/`Socket` transport with AP-isolation messaging and pure-Java `com.google.zxing:core:3.5.3` QR bitmap rendering.
+- **Encrypted `.hbtenc` & Google Drive `appDataFolder` (`core/data/backup/`):**
+  - `EncryptedBackupEnvelope.kt`: `HBTENC1` envelope using `PBKDF2WithHmacSHA256` (120,000 iterations, enforced >= 100k) + `AES-256-GCM` with double `BackupCodec.findPoisonKey` enforcement (pre-encrypt and post-decrypt).
+  - `DriveAppDataClient.kt`: zero-dependency HTTPS REST client host-pinned to `www.googleapis.com` (`instanceFollowRedirects = false`, `spaces=appDataFolder`, scope `drive.appdata`) behind `DriveAuthProvider` (zero hardcoded OAuth client IDs).
+- **UI & Deep-Link Wiring:** `feature/hub/LanSyncAndBackupSection.kt` (`LanQrPairingCard`, `LanQrPairingDialog`, `EncryptedBackupCard`, `DriveAppDataCard`), `habitatv3://pair` `ACTION_VIEW` deep-link intent-filter on `MainActivity` (`launchMode="singleTop"`), DataStore pairing registry/nonce keys, and search entries in `SettingsSearchCatalog.kt`.
+- **Unit Tests:** `LanPairingProtocolTest` (5), `LanSyncCryptoTest` (4), `LanSyncMergerTest` (1), `EncryptedBackupEnvelopeTest` (3), plus Slice 6 query checks in `SettingsSearchEngineTest` (13) and `HabitatInfoTest` (`SLICE = 6`, `"1.0.0-rc1"`).
+
+### Changed
+- **Release Hardening & Lint Fixes:** Hardened `app/proguard-rules.pro` for Room, `kotlinx.serialization`, Health Connect `1.1.0`, Curbox AIDL, `AndroidKeyStore`, LAN crypto, and ZXing; enabled `zxing-core` in `app/build.gradle.kts` (`versionCode = 10`, `versionName = "1.0.0-rc1"`); added `<uses-feature android:name="android.hardware.telephony" android:required="false" />` for Wi-Fi tablets; switched `ActivityHeatmap.kt` to observable `LocalLocale.current.platformLocale` (0 lint errors).
+- **Docs:** Updated `README.md`, `NOTICE.md` (ZXing Apache-2.0), `res/values/strings.xml`, and Status Notes in ADR-0004, ADR-0005, and ADR-0006.
+
+## [0.9.0-slice5d] — 2026-12-25
+
+Slice 5D: Flagship UX Polish Pass — reorganized 7-category drill-down `HubScreen` IA (eliminating the sprawling `CustomizationStudioScreen` overlay), pinned Instant Global Search with synonym-aware ranking and highlight pulse, unified "Get Habitat Ready" setup checklist with real live spoke statuses, 60/120 Hz canvas allocation fixes, RTL-safe EGP formatting, and dead-code cleanup. Room schema remains untouched at **v5 (`5.json`)**; adds **zero** new manifest permissions (strictly 11 entries).
+
+### Added
+- **Pure-Kotlin Search & Setup Readiness (`core/domain/ui/`):**
+  - `SettingsSearchCatalog.kt`: defines the 7 `HubCategoryId` sections (`APPEARANCE`, `LAYOUT`, `MOTION`, `NAVIGATION`, `INTEGRATIONS`, `RPG`, `PRIVACY_AI`), `SearchTargetAction`, `quickSuggestions`, and comprehensive entries covering every slider, dropdown, preset, Boss Theme slot, spoke setup wizard, FAQ (`Allow restricted settings`, `Enable AnkiDroid API`, Curbox `no bypass`), dry-run parser, Tier-2 extensions, backups, AI vault, and licenses.
+  - `SettingsSearchEngine`: pure-Kotlin multi-token AND + synonym-aware ranker (`Locale.ROOT` case-insensitive).
+  - `SetupStatusResolver.kt`: computes 4 core items and live status (`READY`, `NEEDS_PERMISSION`, `APP_MISSING`, `OFF`) for all 7 spokes strictly from real Room/DataStore/OS state (zero fake checkmarks) plus `isUiCustomized`.
+- **Slice 5D UI (`core/design/components/`, `feature/hub/`):**
+  - `HabitatHighlightPulse.kt`: reusable `HighlightableSetting` (~1.2s kinematic accent ring pulse, softened under reduced motion / `Simple Mode`).
+  - `SetupChecklistSheet.kt`: unified "Get Habitat Ready" sheet with real Core checklist, Optional Spokes status dots, 1-line next actions, install redirects, Synergy Map shortcut, and Wizard launcher.
+  - `HubCategoryDetailScreen.kt`: focused drill-down screens for all 7 categories with `BackHandler`, `Reset` per customizable section, and highlight-linked controls.
+- **Unit Tests:** `SettingsSearchEngineTest` and `SetupStatusResolverTest`, plus WCAG `0.04045` threshold verification in `ThemeRerollEngineTest`.
+
+### Changed
+- **Reorganized Hub & Navigation:** Rewrote `feature/budget/HubScreen.kt` as a calm single-entry Hub Home with pinned Instant Search bar, dismissible setup checklist banner, and 7 grouped category cards (2-column grid on tablets when `maxWidth >= 680.dp && tokens.tabletColumns >= 2`). Updated `MainActivity.kt` to remove the legacy `STUDIO_OVERLAY` branch, track `setupBannerDismissed` and `hasExportedBackup` in DataStore, compute real OS spoke permission status, and route direct `Journey` jumps (`initialTab = MAP | SKILL_TREE` on `JourneyScreen.kt`).
+- **Performance, Contrast & RTL Polish:** Cached `nodeMap`, `layerDashEffect`, and reusable `Path` instances in `DungeonMapCanvas.kt`; cached gradient color lists in `HabitatLiquidBackground.kt`; deferred `progress.value` reads and used `derivedStateOf` in `ParticleEmitter.kt`; updated `ThemeRerollEngine.kt` WCAG sRGB linearization threshold from `0.03928` → `0.04045`; aligned `HubSlice4Sections.kt` card shapes/borders to `LocalHabitatStyleTokens` and wrapped EGP currency figures in `LayoutDirection.Ltr` (keeping Arabic merchants RTL).
+- **Visibility & Versioning:** Exposed shared studio controls (`HexColorEditorRow`, `WcagContrastBadge`, `StudioPlaygroundContent`, `NavigationBuilderSectionContent`) from `StudioSections.kt`; bumped `HabitatInfo.kt` and `app/build.gradle.kts` to `0.9.0-slice5d` (`versionCode = 9`); updated `res/values/strings.xml`, `HabitatInfoTest.kt`, `README.md`, and `docs/adr/0007-design-system-stipple-canvas-and-rpg.md`.
+
+### Removed
+- Deleted superseded dead files `feature/rpg/BossesScreen.kt` (replaced by `JourneyScreen.kt`) and `feature/studio/CustomizationStudioScreen.kt` (replaced by the 7-category drill-down `HubScreen` IA).
+
+## [0.8.0-slice5c] — 2026-12-25
+
+Slice 5C: Timeless 2D procedural dungeon map (minimal accent dot on diverging paths), Weekly Boss finale, overarching minimalist story chapters, Hades/Megabonk-style 3-choice boon draft, dual Skill Tree (Visual Graph + Structured List View), real-data Run Recap card, and real Boss Theme unlocks synced into `HabitatUiConfig.unlockedBossThemeIds`. Upgrades Room schema `4 -> 5`. Adds **zero** new manifest permissions.
+
+### Added
+- **Pure-Kotlin Dungeon, Story, Boon & Skill Tree Domain (`core/domain/rpg/`):**
+  - `DungeonMapModels.kt` & `DungeonMapGenerator.kt`: deterministic seeded 6-layer graph (`START` → branching `TASK_ROOM`, `LOOT_CACHE`, `CRIT_SHRINE`, `REST_CAMP`, `STORY_BEACON` → converging `WEEKLY_BOSS`) with zero orphans/dead ends, dynamic `startedAtEpochMs`, `availableSteps = 0` on fresh runs, and pure edge-validated step movement (`canMoveTo`, `advanceTo`).
+  - `StoryAndBoonCatalog.kt`: 8 contemplative `StoryBeat` chapters unlocked by `STORY_BEACON` and `BOSS_DEFEAT` triggers, 9 `BoonDefinition` passive modifiers, deterministic `pickThreeBoonChoices(seed, ownedIds)`, and modifier aggregation.
+  - `SkillTreeModels.kt`: 3-branch `SkillTreeCatalog` (`FOCUS`, `DISCIPLINE`, `RESILIENCE`, 12 nodes with prerequisites, real capped `CombatModifierBundle` feeding `BossDamageEngine` and step/XP math, `0` starting Skill Points) and `BossThemeUnlockResolver` (`boss_obsidian_ember` at 1 defeat, `boss_linen_sage` at 2+ defeats).
+- **Room Schema v5 & Backup Compatibility (`core/data/`):**
+  - `DungeonRunEntity` (`dungeon_runs`), `SkillUnlockEntity` (`skill_unlocks`), `StoryUnlockEntity` (`story_unlocks`), `OwnedBoonEntity` (`owned_boons`), corresponding DAOs, lossless `MIGRATION_4_5` (zero `fallbackToDestructiveMigration()`), and exported `app/schemas/.../5.json`.
+  - Defaulted empty Slice 5C backup lists in `HabitatBackupDto` preserving `schemaVersion = 1` compatibility (`ignoreUnknownKeys = false` and `findPoisonKey` intact).
+- **2D Procedural Map, Skill Tree, Story & Recap UI (`feature/rpg/`):**
+  - `DungeonMapCanvas.kt` & `DungeonMiniPathBar`: pure Compose `Canvas` diverging paths with cached `StippleCanvas` backdrop, pulsing reachable edges, animated accent player dot, Curbox active focus calm halo ring, and `rpgPixelShapesEnabled` crisp 2D stepped rendering.
+  - `SkillTreeScreen.kt`: dual-view `SkillTreeContent` switching via `HabitatExpressiveDropdown` between interactive 2D Visual Tree View and Structured List View.
+  - `RunRecapCard.kt`: real-data daily recap (`tnum` tasks, subtasks, damage, steps/nodes, Anki deltas, workouts, EGP spent, relics/boons).
+  - `JourneyScreen.kt`: unified `Map | Skill Tree | Story & Relics` screen with Active Boss card, micro-shake/floating damage, `BoonDraftDialog`, boss theme unlock banner with one-tap Apply Theme, Chronicle chapters, Owned Boons, Relic Collection, and `ParticleEmitter`.
+- **Unit Tests:** `DungeonMapGeneratorTest`, `SkillTreeTest`, `StoryAndBoonCatalogTest`, and `BossThemeUnlockTest`, plus legacy Slice 5C-less backup decoding test in `BackupCodecTest`.
+
+### Changed
+- `HabitatInfo.kt` & `app/build.gradle.kts`: bumped to `0.8.0-slice5c`, `versionCode = 8`.
+- `BossDamageEngine.kt`: added `CombatModifierBundle` overloads (`calculateDamage(task, modifiers)` and `calculateSubtaskMicroDamage(modifiers)`).
+- `HabitatBuiltInPresets.kt`: updated locked boss theme slot hints (`"Defeat 1 Weekly Boss to unlock"`, `"Defeat 2 Weekly Bosses to unlock"`).
+- `HabitatRepository.kt` & `RoomHabitatRepository.kt`: wired real idempotent step/damage awards (tasks, subtasks, Anki/Tasks/Health deltas, openGym sessions/PRs, Curbox focus starts), Weekly Boss defeat run completion, +1 SP rewards, monotonic story unlocks, and `HabitatUiConfig.unlockedBossThemeIds` sync.
+- `TodayScreen.kt` (upgraded Weekly Boss peek card with `DungeonMiniPathBar` + steps ready), `PulseScreen.kt` (embedded `RunRecapCard`), `MainActivity.kt` (switched to `JourneyScreen`, initialized active dungeon run, wired boss-defeat & Curbox focus signals), `res/values/strings.xml`, `HabitatInfoTest.kt`, `HabitatRepositoryLogicTest.kt`, `README.md`, and `docs/adr/0007-design-system-stipple-canvas-and-rpg.md`.
+
 ## [0.7.0-slice5b] — 2026-12-25
 
 Slice 5B: Cohesive Tasks/Subtasks + Calendar timeline strip, tailored 4-step Spoke Setup Wizards, official Install App redirect links, cross-module Synergy Overview, and optional opt-in BYOK Gemini Reward Evaluator (`AndroidKeyStore` AES-256-GCM vault + strict HTTPS-only `HttpURLConnection`). Adds **one** manifest permission (`android.permission.INTERNET`, `android:usesCleartextTraffic="false"`). Upgrades Room schema `3 -> 4`.

@@ -29,6 +29,11 @@ class DataStoreAppPreferencesRepository(
         val FINANCE_SMS_SCAN_ENABLED = booleanPreferencesKey("finance_sms_scan_enabled")
         val GEMINI_REWARDS_ENABLED = booleanPreferencesKey("gemini_rewards_enabled")
         val GEMINI_MODEL_ID = stringPreferencesKey("gemini_model_id")
+        val SETUP_BANNER_DISMISSED = booleanPreferencesKey("setup_banner_dismissed")
+        val HAS_EXPORTED_BACKUP = booleanPreferencesKey("has_exported_backup")
+        val LOCAL_DEVICE_ID = stringPreferencesKey("lan_local_device_id")
+        val PAIRED_DEVICES_JSON = stringPreferencesKey("lan_paired_devices_json")
+        val SEEN_PAIRING_NONCES = stringSetPreferencesKey("lan_seen_pairing_nonces")
     }
 
     override val themeMode: Flow<ThemeMode> = context.habitatSlice0DataStore.data.map { prefs ->
@@ -137,5 +142,104 @@ class DataStoreAppPreferencesRepository(
         context.habitatSlice0DataStore.edit { prefs ->
             prefs[Keys.GEMINI_MODEL_ID] = safe
         }
+    }
+
+    override val setupBannerDismissed: Flow<Boolean> = context.habitatSlice0DataStore.data.map { prefs ->
+        prefs[Keys.SETUP_BANNER_DISMISSED] ?: false
+    }
+
+    override suspend fun setSetupBannerDismissed(dismissed: Boolean) {
+        context.habitatSlice0DataStore.edit { prefs ->
+            prefs[Keys.SETUP_BANNER_DISMISSED] = dismissed
+        }
+    }
+
+    override val hasExportedBackup: Flow<Boolean> = context.habitatSlice0DataStore.data.map { prefs ->
+        prefs[Keys.HAS_EXPORTED_BACKUP] ?: false
+    }
+
+    override suspend fun setHasExportedBackup(exported: Boolean) {
+        context.habitatSlice0DataStore.edit { prefs ->
+            prefs[Keys.HAS_EXPORTED_BACKUP] = exported
+        }
+    }
+
+    override val localDeviceId: Flow<String?> = context.habitatSlice0DataStore.data.map { prefs ->
+        prefs[Keys.LOCAL_DEVICE_ID]?.takeIf { it.isNotBlank() }
+    }
+
+    override suspend fun setLocalDeviceId(deviceId: String) {
+        context.habitatSlice0DataStore.edit { prefs ->
+            prefs[Keys.LOCAL_DEVICE_ID] = deviceId
+        }
+    }
+
+    override val pairedDevices: Flow<List<com.habitat.companion.v3.core.domain.sync.PairedDeviceRecord>> =
+        context.habitatSlice0DataStore.data.map { prefs ->
+            decodePairedDevices(prefs[Keys.PAIRED_DEVICES_JSON])
+        }
+
+    override suspend fun setPairedDevices(
+        devices: List<com.habitat.companion.v3.core.domain.sync.PairedDeviceRecord>
+    ) {
+        val encoded = encodePairedDevices(devices)
+        context.habitatSlice0DataStore.edit { prefs ->
+            prefs[Keys.PAIRED_DEVICES_JSON] = encoded
+        }
+    }
+
+    override val seenPairingNonces: Flow<Set<String>> = context.habitatSlice0DataStore.data.map { prefs ->
+        prefs[Keys.SEEN_PAIRING_NONCES].orEmpty()
+    }
+
+    override suspend fun addSeenPairingNonce(nonce: String) {
+        if (nonce.isBlank()) return
+        context.habitatSlice0DataStore.edit { prefs ->
+            val current = prefs[Keys.SEEN_PAIRING_NONCES].orEmpty().toMutableList()
+            if (nonce !in current) current.add(nonce)
+            // Keep bounded recent nonce ring (200 entries) to prevent unbounded growth
+            prefs[Keys.SEEN_PAIRING_NONCES] = current.takeLast(200).toSet()
+        }
+    }
+
+    private fun encodePairedDevices(
+        devices: List<com.habitat.companion.v3.core.domain.sync.PairedDeviceRecord>
+    ): String {
+        val arr = org.json.JSONArray()
+        for (d in devices) {
+            val obj = org.json.JSONObject()
+            obj.put("deviceId", d.deviceId)
+            obj.put("deviceLabel", d.deviceLabel)
+            obj.put("publicKeyB64", d.publicKeyB64)
+            obj.put("pairedAtEpochMs", d.pairedAtEpochMs)
+            obj.put("leaseExpiresAtEpochMs", d.leaseExpiresAtEpochMs)
+            obj.put("revoked", d.revoked)
+            arr.put(obj)
+        }
+        return arr.toString()
+    }
+
+    private fun decodePairedDevices(
+        raw: String?
+    ): List<com.habitat.companion.v3.core.domain.sync.PairedDeviceRecord> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    add(
+                        com.habitat.companion.v3.core.domain.sync.PairedDeviceRecord(
+                            deviceId = obj.getString("deviceId"),
+                            deviceLabel = obj.optString("deviceLabel", "Habitat Device"),
+                            publicKeyB64 = obj.getString("publicKeyB64"),
+                            pairedAtEpochMs = obj.optLong("pairedAtEpochMs", 0L),
+                            leaseExpiresAtEpochMs = obj.optLong("leaseExpiresAtEpochMs", 0L),
+                            revoked = obj.optBoolean("revoked", false)
+                        )
+                    )
+                }
+            }
+        }.getOrElse { emptyList() }
     }
 }

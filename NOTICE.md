@@ -10,3 +10,4 @@ Exact commit SHAs and snapshot dates will be recorded per slice upon import.
 - **AnkiDroid (`FlashCardsContract.kt`)** — All-permissive contract header preserved verbatim (no LGPL `AddContentApi` write code bundled).
 - **kizitonwose/Calendar (`com.kizitonwose.calendar:compose:2.10.1`)** — MIT License.
 - **AndroidX / Jetpack (Material 3, Health Connect `1.1.0`, Room, DataStore)** — Apache-2.0 (native Compose segmented card corner morphing in Slice 5A inspired by Material 3 Expressive segmented shapes; zero GPL-3.0-only or proprietary UI code copied).
+- **ZXing Core (`com.google.zxing:core:3.5.3`)** — Apache-2.0 (pure-Java QR code matrix encoder for Slice 6 LAN pairing; zero `CAMERA` permission or Play Services).

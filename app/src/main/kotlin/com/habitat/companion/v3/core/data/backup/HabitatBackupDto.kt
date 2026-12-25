@@ -5,6 +5,7 @@ import com.habitat.companion.v3.core.domain.finance.ParsedTransaction
 import com.habitat.companion.v3.core.domain.finance.TransactionDirection
 import com.habitat.companion.v3.core.domain.model.ThemeMode
 import com.habitat.companion.v3.core.domain.rpg.BossState
+import com.habitat.companion.v3.core.domain.rpg.DungeonRunState
 import com.habitat.companion.v3.core.domain.rpg.HabitatTask
 import com.habitat.companion.v3.core.domain.rpg.RelicRarity
 import com.habitat.companion.v3.core.domain.rpg.RelicReward
@@ -22,7 +23,11 @@ data class HabitatBackupDto(
     val tasks: List<HabitatTaskBackupDto> = emptyList(),
     val bossStates: List<BossStateBackupDto> = emptyList(),
     val relicRewards: List<RelicRewardBackupDto> = emptyList(),
-    val parsedTransactions: List<ParsedTransactionBackupDto> = emptyList()
+    val parsedTransactions: List<ParsedTransactionBackupDto> = emptyList(),
+    val dungeonRuns: List<DungeonRunBackupDto> = emptyList(),
+    val skillUnlocks: List<SkillUnlockBackupDto> = emptyList(),
+    val storyUnlocks: List<StoryUnlockBackupDto> = emptyList(),
+    val ownedBoons: List<OwnedBoonBackupDto> = emptyList()
 ) {
     companion object {
         const val CURRENT_SCHEMA_VERSION: Int = 1
@@ -176,3 +181,71 @@ data class ParsedTransactionBackupDto(
         )
     }
 }
+
+@Serializable
+data class DungeonRunBackupDto(
+    val runId: String,
+    val seed: Long,
+    val weekIndex: Int,
+    val bossId: String? = null,
+    val currentNodeId: String,
+    val visitedNodeIds: List<String> = emptyList(),
+    val availableSteps: Int = 0,
+    val lootCollectedCount: Int = 0,
+    val isBossDefeated: Boolean = false,
+    val startedAtEpochMs: Long = 0L,
+    val skillPointsEarned: Int = 0,
+    val graphJson: String? = null
+) {
+    fun toDomain() = DungeonRunState(
+        runId = runId,
+        seed = seed,
+        weekIndex = weekIndex,
+        bossId = bossId,
+        currentNodeId = currentNodeId,
+        visitedNodeIds = visitedNodeIds.ifEmpty { listOf(currentNodeId) },
+        availableSteps = availableSteps,
+        lootCollectedCount = lootCollectedCount,
+        isBossDefeated = isBossDefeated,
+        startedAtEpochMs = startedAtEpochMs,
+        skillPointsEarned = skillPointsEarned,
+        graphJson = graphJson
+    )
+
+    companion object {
+        fun fromDomain(r: DungeonRunState) = DungeonRunBackupDto(
+            runId = r.runId,
+            seed = r.seed,
+            weekIndex = r.weekIndex,
+            bossId = r.bossId,
+            currentNodeId = r.currentNodeId,
+            visitedNodeIds = r.visitedNodeIds,
+            availableSteps = r.availableSteps,
+            lootCollectedCount = r.lootCollectedCount,
+            isBossDefeated = r.isBossDefeated,
+            startedAtEpochMs = r.startedAtEpochMs,
+            skillPointsEarned = r.skillPointsEarned,
+            graphJson = r.graphJson
+        )
+    }
+}
+
+@Serializable
+data class SkillUnlockBackupDto(
+    val skillId: String,
+    val unlockedAtEpochMs: Long
+)
+
+@Serializable
+data class StoryUnlockBackupDto(
+    val storyId: String,
+    val runId: String? = null,
+    val unlockedAtEpochMs: Long
+)
+
+@Serializable
+data class OwnedBoonBackupDto(
+    val boonId: String,
+    val runId: String? = null,
+    val draftedAtEpochMs: Long
+)

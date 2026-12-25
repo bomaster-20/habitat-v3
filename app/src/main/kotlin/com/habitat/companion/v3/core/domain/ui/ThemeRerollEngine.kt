@@ -172,7 +172,7 @@ object ThemeRerollEngine {
 
     private fun srgbChannelToLinear(channel: Int): Double {
         val c = channel.coerceIn(0, 255) / 255.0
-        return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+        return if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
     }
 
     private fun normalizeHue(hue: Double): Double {

@@ -16,9 +16,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SpokeSyncStateEntity::class,
         ActivityEventEntity::class,
         WorkoutSessionEntity::class,
-        TaskSubtaskEntity::class
+        TaskSubtaskEntity::class,
+        DungeonRunEntity::class,
+        SkillUnlockEntity::class,
+        StoryUnlockEntity::class,
+        OwnedBoonEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class HabitatDatabase : RoomDatabase() {
@@ -30,6 +34,10 @@ abstract class HabitatDatabase : RoomDatabase() {
     abstract fun spokeSyncStateDao(): SpokeSyncStateDao
     abstract fun activityEventDao(): ActivityEventDao
     abstract fun workoutSessionDao(): WorkoutSessionDao
+    abstract fun dungeonRunDao(): DungeonRunDao
+    abstract fun skillUnlockDao(): SkillUnlockDao
+    abstract fun storyUnlockDao(): StoryUnlockDao
+    abstract fun ownedBoonDao(): OwnedBoonDao
 
     companion object {
         /**
@@ -139,6 +147,63 @@ abstract class HabitatDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Explicit, lossless migration from schema v4 -> v5 (ZERO destructive fallbacks).
+         * Adds `dungeon_runs`, `skill_unlocks`, `story_unlocks`, and `owned_boons`.
+         */
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `dungeon_runs` (
+                        `runId` TEXT NOT NULL,
+                        `seed` INTEGER NOT NULL,
+                        `weekIndex` INTEGER NOT NULL,
+                        `bossId` TEXT,
+                        `currentNodeId` TEXT NOT NULL,
+                        `visitedNodeIdsJson` TEXT NOT NULL,
+                        `availableSteps` INTEGER NOT NULL,
+                        `lootCollectedCount` INTEGER NOT NULL,
+                        `isBossDefeated` INTEGER NOT NULL,
+                        `startedAtEpochMs` INTEGER NOT NULL,
+                        `skillPointsEarned` INTEGER NOT NULL,
+                        `graphJson` TEXT,
+                        PRIMARY KEY(`runId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `skill_unlocks` (
+                        `skillId` TEXT NOT NULL,
+                        `unlockedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`skillId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `story_unlocks` (
+                        `storyId` TEXT NOT NULL,
+                        `runId` TEXT,
+                        `unlockedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`storyId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `owned_boons` (
+                        `boonId` TEXT NOT NULL,
+                        `runId` TEXT,
+                        `draftedAtEpochMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`boonId`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var instance: HabitatDatabase? = null
 
@@ -149,7 +214,7 @@ abstract class HabitatDatabase : RoomDatabase() {
                     HabitatDatabase::class.java,
                     "habitat_v3.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { instance = it }
             }

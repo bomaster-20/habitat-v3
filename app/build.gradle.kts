@@ -13,8 +13,8 @@ android {
         applicationId = "com.habitat.companion.v3"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.7.0-slice5b"
+        versionCode = 10
+        versionName = "1.0.0-rc1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -89,10 +89,12 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.health.connect.client)
 
-    // Slice 3+ dependencies (commented out to keep Slice 2 lean):
+    // Slice 6 pure-Java QR matrix encoder (ZERO CAMERA permission, ZERO Play Services).
+    implementation(libs.zxing.core)
+
+    // Unused optional dependencies kept commented out to stay lean:
     // implementation(libs.androidx.lifecycle.viewmodel.compose)
     // implementation(libs.androidx.navigation.compose)
-    // implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

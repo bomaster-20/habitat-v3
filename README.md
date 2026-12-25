@@ -1,13 +1,13 @@
 # Habitat Companion V3 (`habitat-v3`)
 
-Local-first Android companion hub (`com.habitat.companion.v3`, `AGPL-3.0-or-later`) built with Kotlin, Jetpack Compose, Material 3 Expressive (`1.5.0` stable), Room (`2.7.1` schema v3), DataStore, Health Connect (`1.1.0` stable), `kizitonwose/Calendar` (`2.10.1`), and AGP `9.1.1` built-in Kotlin inside a single `:app` module.
+Local-first Android companion hub (`com.habitat.companion.v3`, `AGPL-3.0-or-later`) built with Kotlin, Jetpack Compose, Material 3 Expressive (`1.5.0` stable), Room (`2.7.1` schema v5), DataStore, Health Connect (`1.1.0` stable), `kizitonwose/Calendar` (`2.10.1`), and AGP `9.1.1` built-in Kotlin inside a single `:app` module.
 
 ## Status
 
-- **Current phase:** **Slice 5B Complete (Cohesive Tasks/Subtasks + Calendar, Spoke Setup Wizards, Install Links, Synergy Overview & Optional BYOK Gemini Reward Evaluator)**
-- **Version:** `0.7.0-slice5b` (`versionCode = 7`, `HabitatInfo.SLICE = 5`)
+- **Current phase:** **Slice 6 Complete — Release Candidate 1 (Encrypted LAN QR Sync, `.hbtenc` & Drive `appDataFolder` Client, R8 Full-Mode Single-DEX Gate & CI Readiness)**
+- **Version:** `1.0.0-rc1` (`versionCode = 10`, `HabitatInfo.SLICE = 6`)
 - **SDKs:** `compileSdk = 37` (required by `material3:1.5.0` stable), `targetSdk = 36`, `minSdk = 26`
-- **Next slices:** Slice 5C (2D Procedural Dungeon Dot Map, Weekly Boss, Story, Skill Tree & Boss Theme unlocks), Slice 5D (LAN QR Sync / Google Drive `appDataFolder`), Slice 6 (R8 single-DEX release gate) — not yet started.
+- **Release APK:** `3.35 MB` (`3.19 MiB`, `3,348,101` bytes), **`classes.dex` count = `1`** (R8 full-mode + resource shrinking), bundled fonts `154 KB` (`inter.ttf`, `jetbrains_mono.ttf`, `space_grotesk.ttf`).
 
 ## Completed Slices
 
@@ -18,22 +18,33 @@ Local-first Android companion hub (`com.habitat.companion.v3`, `AGPL-3.0-or-late
 - [x] **Slice 4 (`0.5.0-slice4`)** — Carry-over fixes (`org.tasks.permission.READ_TASKS` activation-time prompt, cross-bucket 10-minute sliding-window finance deduplication, explicit lossless Room `Migration(2, 3)` emitting `3.json`), remaining 3 locked Tier-1 spokes (**openGym** SAF JSON importer with `#191`-tolerant DTOs & PR Crit boss damage, **Health Connect `1.1.0`** foreground-only read adapter + rationale activity/alias, **Finance Alerts** opt-in `NotificationListenerService` + optional foreground `READ_SMS` scan + Dry-Run paste sheet + tokenized EGP Budget Ledger card), and offline-validated **Tier-2 Declarative Extensions Hub** (`ExtensionManifestValidator`, SHA-256 + poison-key + executable-field rejection, zero dynamic DEX).
 - [x] **Slice 5A (`0.6.0-slice5a`)** — Pure-Kotlin `HabitatUiConfig` (`schemaVersion = 1`), `NavigationFilterResolver` (`HUB` locked ON, inactive spoke filtering, `startDestination` fallback), `ThemeRerollEngine` (seeded HSL harmony + WCAG >= 4.5:1 foreground clamping), 4 built-in presets + 2 locked Boss Theme slots (Slice 5C), strict `HabitatUiConfigCodec` with SAF Export/Import, kinematic M3E design system (`HabitatSegmentedCard`, `HabitatExpressiveDropdown`, `HabitatExpressiveControls`, `HabitatLiquidBackground`, RPG chamfered shapes, non-destructive `Simple Mode`), Floating Pill / Docked Bar / Tablet Rail Auto chrome, unified `Pulse` screen, Today Weekly Boss peek card, and full 5-section **Customization Studio** with Live Physics Playground. Zero added manifest permissions; Room remains unchanged at v3.
 - [x] **Slice 5B (`0.7.0-slice5b`)** — Lossless Room `Migration(3, 4)` (`4.json`) adding `task_subtasks` with `FOREIGN KEY(taskId) REFERENCES tasks(id) ON DELETE CASCADE` and nullable `evaluatedDamageOverride` / `evaluatedXp` / `evaluationReason` on `tasks`; collapsible Today Calendar timeline strip + expandable task cards with inline subtask CRUD & `X / Y` progress; `ExternalAppLinks` + `ExternalAppLauncher` (`ACTION_VIEW` install links); 4-step tailored **Spoke Setup Wizard** + **Synergy Overview** ("How Everything Ties Together"); and optional **BYOK Gemini Reward Evaluator** (`geminiRewardsEnabled` default `false`, `AndroidKeyStore` AES-256-GCM encrypted `LocalSecretVault` in `noBackupFilesDir`, strict HTTPS-only `HttpURLConnection` to `generativelanguage.googleapis.com` with `x-goog-api-key` header and offline fallback).
+- [x] **Slice 5C (`0.8.0-slice5c`)** — Pure-Kotlin deterministic 6-layer 2D procedural dungeon map (`DungeonMapModels`, `DungeonMapGenerator` with zero orphans/dead ends and dynamic `startedAtEpochMs`), contemplative overarching `StoryAndBoonCatalog` (8 chapters + 9 Hades/Megabonk-style boons with deterministic 3-choice drafts), 3-branch `SkillTreeModels` (`FOCUS`, `DISCIPLINE`, `RESILIENCE`, 12 nodes, real capped modifiers feeding `BossDamageEngine`), lossless Room `Migration(4, 5)` (`5.json`) adding `dungeon_runs` / `skill_unlocks` / `story_unlocks` / `owned_boons`, backward-compatible `HabitatBackupDto` defaults (`schemaVersion = 1`), unified `JourneyScreen` (`Map | Skill Tree | Story & Relics`) with abstract glowing-dot-on-path `DungeonMapCanvas` (`rpgPixelShapesEnabled` crisp 2D stepped mode), dual Visual Graph + Structured List `SkillTreeScreen`, real-data `RunRecapCard` in `PulseScreen`, `DungeonMiniPathBar` on Today Boss Peek, and monotonic Boss Theme unlocks (`boss_obsidian_ember` at 1 defeat, `boss_linen_sage` at 2+ defeats). **Zero new manifest permissions.**
+- [x] **Slice 5D (`0.9.0-slice5d`)** — Organized 7-category drill-down `HubScreen` IA replacing the sprawling Customization Studio overlay (`Appearance & Theme`, `Layout, Shapes & Type`, `Motion & Physics`, `Navigation`, `Integrations & Setup`, `RPG & Dungeon`, `AI, Privacy & Backups`) with live 1-line previews, `BackHandler`, `Reset` per customizable section, and responsive 2-column tablet grid; pure-Kotlin `SettingsSearchCatalog` + `SettingsSearchEngine` (pinned Instant Global Search with multi-token AND + synonym ranking, quick suggestion chips, and ~1.2s `HighlightableSetting` pulse); pure-Kotlin `SetupStatusResolver` + dismissible **"Get Habitat Ready"** checklist sheet (`setup_banner_dismissed` & `has_exported_backup` in DataStore — zero Room changes, stays at **v5 / `5.json`**); RTL-safe LTR wrapping for EGP currency figures; `ThemeRerollEngine` WCAG sRGB `0.04045` threshold polish; eliminated per-frame allocations inside `DungeonMapCanvas`, `HabitatLiquidBackground`, and `ParticleEmitter`; removed dead `BossesScreen.kt` and `CustomizationStudioScreen.kt`. **Zero new manifest permissions.**
+- [x] **Slice 6 (`1.0.0-rc1`)** — Encrypted LAN QR-code pairing (`core/domain/sync/LanPairingModels.kt`, `core/data/sync/LanSyncCrypto.kt` using native ECDH P-256 + RFC 5869 HKDF-SHA256 + AES-256-GCM with monotonic sequence replay protection, deterministic LWW/union `LanSyncMerger`, foreground-only `LanSyncTransport`, pure-Java `com.google.zxing:core:3.5.3` QR bitmap encoder + `habitatv3://pair` deep link with **zero `CAMERA` permission**, and explicit device revocation); passphrase-encrypted `.hbtenc` backups (`PBKDF2WithHmacSHA256` 120k iterations + `AES-256-GCM` `HBTENC1` envelope with double poison-key rejection); lean host-pinned Google Drive `appDataFolder` REST client (`DriveAppDataClient` + `DriveAuthProvider` seam, zero hardcoded OAuth secrets); `Hub` + `SettingsSearchCatalog` wiring; `ActivityHeatmap` observable `LocalLocale` fix + optional `android.hardware.telephony` feature flag for Wi-Fi tablets; hardened R8 ProGuard rules achieving a **3.35 MB unsigned release APK** with **`classes.dex` count == 1**; verified GitHub Actions CI workflow (`.github/workflows/ci.yml`). **Only 1 non-dangerous permission added: `ACCESS_NETWORK_STATE` (12 total).**
 
-## Slice 5B Manifest Permissions & Privacy Posture
+## Manifest Permissions & Privacy Posture (12 Scoped Entries)
 
-- `android.permission.INTERNET` (**added in Slice 5B**, `android:usesCleartextTraffic="false"`): used **strictly** for opt-in, user-initiated HTTPS calls to `https://generativelanguage.googleapis.com/` when BYOK Gemini Reward Evaluation is enabled with a user-supplied key. Zero background calls, zero telemetry, zero finance/SMS/health/calendar data sent.
+- `android.permission.INTERNET` (**added in Slice 5B**, `android:usesCleartextTraffic="false"`): used **strictly** for opt-in HTTPS calls (BYOK Gemini to `generativelanguage.googleapis.com` and optional configured Google Drive `appDataFolder` client to `www.googleapis.com`). Zero background telemetry.
+- `android.permission.ACCESS_NETWORK_STATE` (**added in Slice 6**, normal install-time): checks local Wi-Fi connectivity before starting foreground-only LAN QR sync.
 - `android.permission.READ_CALENDAR` (requested at Calendar activation; never `WRITE_CALENDAR`).
 - `org.tasks.permission.READ_TASKS` (requested at Tasks.org activation; never `WRITE_TASKS`).
 - `com.ichi2.anki.permission.READ_WRITE_DATABASE` (required by AnkiDroid even for read-only `ContentResolver.query()`; Habitat executes **zero writes**).
-- `android.permission.READ_SMS` (optional opt-in foreground inbox scan only; **zero `RECEIVE_SMS`** background receiver).
+- `android.permission.READ_SMS` (optional opt-in foreground inbox scan only; **zero `RECEIVE_SMS`** background receiver; `<uses-feature android:name="android.hardware.telephony" android:required="false" />` keeps Wi-Fi tablets supported).
 - `android.permission.health.READ_STEPS`, `READ_SLEEP`, `READ_EXERCISE`, `READ_HEART_RATE`, `READ_NUTRITION`, `READ_TOTAL_CALORIES_BURNED` (**zero `READ_HEALTH_DATA_IN_BACKGROUND`**, **zero `WRITE_*`**).
 - Opt-in `NotificationListenerService` (`BIND_NOTIFICATION_LISTENER_SERVICE`, `android:exported="false"`): early-returns immediately when `FINANCE_ALERTS` is OFF and **never** persists raw alert text.
-- **Zero storage permissions**, **zero Firebase/Analytics/Crashlytics/Play Billing/dynamic DEX**.
+- **Zero `CAMERA`**, **zero storage permissions**, **zero Firebase/Analytics/Crashlytics/Play Billing/BouncyCastle/dynamic DEX**.
 
-## Verification
+## Optional Google Drive `appDataFolder` Setup
 
-- `compile_applet` (debug APK build) passes cleanly.
-- `./gradlew :app:testDebugUnitTest --no-daemon` passes all JVM unit test suites.
-- Room schemas tracked at `app/schemas/com.habitat.companion.v3.core.data.db.HabitatDatabase/1.json`, `2.json`, `3.json`, and `4.json`.
+Encrypted local `.hbtenc` export/import works immediately with zero cloud setup. To enable live Google Drive `appDataFolder` sign-in in a fork, configure a Google Cloud OAuth Client ID for package `com.habitat.companion.v3` with scope `https://www.googleapis.com/auth/drive.appdata` and provide a `DriveAuthProvider` implementation to `DriveAppDataClient`.
+
+## Verification & GitHub CI Sync
+
+- `compile_applet` (debug APK build): **passes cleanly**.
+- `./gradlew :app:testDebugUnitTest --no-daemon`: **109/109 passing across 27 suites** (0 failures, 0 errors, 0 skipped).
+- `./gradlew :app:lintDebug --no-daemon`: **0 errors** (58 warnings, 1 hint).
+- `./gradlew :app:assembleRelease --no-daemon`: **passes cleanly** — `app-release-unsigned.apk` = **3.35 MB (3.19 MiB)**, **single-DEX verified (`classes.dex` count == 1)**.
+- Room schemas tracked at `app/schemas/com.habitat.companion.v3.core.data.db.HabitatDatabase/1.json` through `5.json` (`identityHash = c387e5970e8a2cc82836412669ab5c2e`).
+- Push to GitHub (`main`) to trigger `.github/workflows/ci.yml`: `actions/checkout@v7`, `actions/setup-java@v6` (Temurin JDK 21), `gradle/actions/setup-gradle@v6` (`cache-provider: basic` MIT caching), `testDebugUnitTest`, `lintDebug`, unsigned `:app:assembleRelease`, single-DEX gate, and artifact upload (`actions/upload-artifact@v7`).
 - License & upstream attribution preserved in [`LICENSE`](LICENSE) and [`NOTICE.md`](NOTICE.md).
 - Architecture Decision Records preserved under [`docs/adr/`](docs/adr/).

@@ -144,7 +144,7 @@ internal fun StudioAccordionSection(
 }
 
 @Composable
-internal fun HexColorEditorRow(
+fun HexColorEditorRow(
     label: String,
     currentArgb: Long,
     onValidColor: (Long) -> Unit,
@@ -185,12 +185,13 @@ internal fun HexColorEditorRow(
 }
 
 @Composable
-internal fun WcagContrastBadge(
+fun WcagContrastBadge(
     backgroundHex: Long,
     surfaceHex: Long,
     accentHex: Long
 ) {
     val colors = LocalHabitatColors.current
+    val tokens = LocalHabitatStyleTokens.current
     val fgHex = ThemeRerollEngine.pickReadableForeground(backgroundHex, surfaceHex)
     val textRatio = ThemeRerollEngine.contrastRatio(fgHex, backgroundHex)
     val accentRatio = ThemeRerollEngine.contrastRatio(accentHex, surfaceHex)
@@ -198,7 +199,7 @@ internal fun WcagContrastBadge(
     val badgeColor = if (passText) colors.positive else colors.danger
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = tokens.cardShape(12.dp),
         color = badgeColor.copy(alpha = 0.14f),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -224,7 +225,7 @@ internal fun WcagContrastBadge(
 }
 
 @Composable
-internal fun StudioPlaygroundContent() {
+fun StudioPlaygroundContent() {
     val colors = LocalHabitatColors.current
     var demoToggle by remember { mutableStateOf(true) }
     var demoChoice by remember { mutableStateOf("Balanced") }
@@ -297,7 +298,7 @@ internal fun StudioPlaygroundContent() {
 }
 
 @Composable
-internal fun NavigationBuilderSectionContent(
+fun NavigationBuilderSectionContent(
     uiConfig: HabitatUiConfig,
     enabledSpokes: Set<IntegrationId>,
     onUpdateConfig: (HabitatUiConfig) -> Unit

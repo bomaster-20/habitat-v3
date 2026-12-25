@@ -151,4 +151,25 @@ class BackupCodecTest {
         val err = (result.exceptionOrNull() as BackupException).error
         assertTrue(err is BackupError.MalformedJson)
     }
+
+    @Test
+    fun import_legacySchemaV1WithoutSlice5cFields_decodesDefaults() {
+        val legacyJson = """
+            {
+              "schemaVersion": 1,
+              "themeMode": "AMOLED_DARK",
+              "tasks": [],
+              "bossStates": [],
+              "relicRewards": [],
+              "parsedTransactions": []
+            }
+        """.trimIndent()
+        val result = BackupCodec.importFromJson(legacyJson)
+        assertTrue(result.isSuccess)
+        val dto = result.getOrThrow()
+        assertTrue(dto.dungeonRuns.isEmpty())
+        assertTrue(dto.skillUnlocks.isEmpty())
+        assertTrue(dto.storyUnlocks.isEmpty())
+        assertTrue(dto.ownedBoons.isEmpty())
+    }
 }

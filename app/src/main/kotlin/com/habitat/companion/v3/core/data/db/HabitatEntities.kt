@@ -12,10 +12,14 @@ import com.habitat.companion.v3.core.domain.integration.ActivityEvent
 import com.habitat.companion.v3.core.domain.integration.SpokeSyncState
 import com.habitat.companion.v3.core.domain.integration.WorkoutSessionSummary
 import com.habitat.companion.v3.core.domain.rpg.BossState
+import com.habitat.companion.v3.core.domain.rpg.DungeonRunState
 import com.habitat.companion.v3.core.domain.rpg.HabitatTask
 import com.habitat.companion.v3.core.domain.rpg.RelicRarity
 import com.habitat.companion.v3.core.domain.rpg.RelicReward
 import com.habitat.companion.v3.core.domain.rpg.TaskSubtask
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import java.util.Locale
 
 @Entity(tableName = "tasks")
@@ -286,3 +290,81 @@ data class WorkoutSessionEntity(
         )
     }
 }
+
+private val stringListJson = Json { ignoreUnknownKeys = true }
+
+@Entity(tableName = "dungeon_runs")
+data class DungeonRunEntity(
+    @PrimaryKey val runId: String,
+    val seed: Long,
+    val weekIndex: Int,
+    val bossId: String?,
+    val currentNodeId: String,
+    val visitedNodeIdsJson: String,
+    val availableSteps: Int,
+    val lootCollectedCount: Int,
+    val isBossDefeated: Boolean,
+    val startedAtEpochMs: Long,
+    val skillPointsEarned: Int,
+    val graphJson: String? = null
+) {
+    fun toDomain(): DungeonRunState {
+        val visited = runCatching {
+            stringListJson.decodeFromString(ListSerializer(String.serializer()), visitedNodeIdsJson)
+        }.getOrDefault(listOf(currentNodeId))
+        return DungeonRunState(
+            runId = runId,
+            seed = seed,
+            weekIndex = weekIndex,
+            bossId = bossId,
+            currentNodeId = currentNodeId,
+            visitedNodeIds = visited,
+            availableSteps = availableSteps,
+            lootCollectedCount = lootCollectedCount,
+            isBossDefeated = isBossDefeated,
+            startedAtEpochMs = startedAtEpochMs,
+            skillPointsEarned = skillPointsEarned,
+            graphJson = graphJson
+        )
+    }
+
+    companion object {
+        fun fromDomain(r: DungeonRunState): DungeonRunEntity = DungeonRunEntity(
+            runId = r.runId,
+            seed = r.seed,
+            weekIndex = r.weekIndex,
+            bossId = r.bossId,
+            currentNodeId = r.currentNodeId,
+            visitedNodeIdsJson = stringListJson.encodeToString(
+                ListSerializer(String.serializer()),
+                r.visitedNodeIds
+            ),
+            availableSteps = r.availableSteps,
+            lootCollectedCount = r.lootCollectedCount,
+            isBossDefeated = r.isBossDefeated,
+            startedAtEpochMs = r.startedAtEpochMs,
+            skillPointsEarned = r.skillPointsEarned,
+            graphJson = r.graphJson
+        )
+    }
+}
+
+@Entity(tableName = "skill_unlocks")
+data class SkillUnlockEntity(
+    @PrimaryKey val skillId: String,
+    val unlockedAtEpochMs: Long
+)
+
+@Entity(tableName = "story_unlocks")
+data class StoryUnlockEntity(
+    @PrimaryKey val storyId: String,
+    val runId: String?,
+    val unlockedAtEpochMs: Long
+)
+
+@Entity(tableName = "owned_boons")
+data class OwnedBoonEntity(
+    @PrimaryKey val boonId: String,
+    val runId: String?,
+    val draftedAtEpochMs: Long
+)

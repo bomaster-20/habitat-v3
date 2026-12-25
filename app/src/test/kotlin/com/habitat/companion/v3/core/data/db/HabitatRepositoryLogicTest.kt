@@ -16,9 +16,15 @@ import com.habitat.companion.v3.core.domain.integration.WorkoutSessionSummary
 import com.habitat.companion.v3.core.domain.model.ThemeMode
 import com.habitat.companion.v3.core.domain.rpg.BossDamageEngine
 import com.habitat.companion.v3.core.domain.rpg.BossState
+import com.habitat.companion.v3.core.domain.rpg.DungeonMapGenerator
+import com.habitat.companion.v3.core.domain.rpg.DungeonMoveResult
+import com.habitat.companion.v3.core.domain.rpg.DungeonRunState
 import com.habitat.companion.v3.core.domain.rpg.HabitatTask
 import com.habitat.companion.v3.core.domain.rpg.RelicRng
 import com.habitat.companion.v3.core.domain.rpg.RelicReward
+import com.habitat.companion.v3.core.domain.rpg.SkillTreeCatalog
+import com.habitat.companion.v3.core.domain.rpg.SkillUnlockOutcome
+import com.habitat.companion.v3.core.domain.rpg.StoryAndBoonCatalog
 import com.habitat.companion.v3.core.domain.rpg.TaskSubtask
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +50,10 @@ class HabitatRepositoryLogicTest {
         private val eventsFlow = MutableStateFlow<List<ActivityEvent>>(emptyList())
         private val syncStatesFlow = MutableStateFlow<List<SpokeSyncState>>(emptyList())
         private val workoutsFlow = MutableStateFlow<List<WorkoutSessionSummary>>(emptyList())
+        private val dungeonRunsFlow = MutableStateFlow<List<DungeonRunState>>(emptyList())
+        private val skillUnlocksFlow = MutableStateFlow<Set<String>>(emptySet())
+        private val storyUnlocksFlow = MutableStateFlow<Set<String>>(emptySet())
+        private val ownedBoonsFlow = MutableStateFlow<Set<String>>(emptySet())
         private val themeFlow = MutableStateFlow(ThemeMode.AMOLED_DARK)
 
         override fun observeTasks(): Flow<List<HabitatTask>> = tasksFlow
@@ -53,6 +63,10 @@ class HabitatRepositoryLogicTest {
         override fun observeActivityEvents(): Flow<List<ActivityEvent>> = eventsFlow
         override fun observeSpokeSyncStates(): Flow<List<SpokeSyncState>> = syncStatesFlow
         override fun observeWorkoutSessions(): Flow<List<WorkoutSessionSummary>> = workoutsFlow
+        override fun observeDungeonRuns(): Flow<List<DungeonRunState>> = dungeonRunsFlow
+        override fun observeUnlockedSkillIds(): Flow<Set<String>> = skillUnlocksFlow
+        override fun observeUnlockedStoryIds(): Flow<Set<String>> = storyUnlocksFlow
+        override fun observeOwnedBoonIds(): Flow<Set<String>> = ownedBoonsFlow
 
         override suspend fun getSpokeSyncState(spokeId: String): SpokeSyncState? =
             syncStatesFlow.value.firstOrNull { it.spokeId == spokeId }
@@ -244,7 +258,72 @@ class HabitatRepositoryLogicTest {
             bossesFlow.value = dto.bossStates.map { it.toDomain() }
             relicsFlow.value = dto.relicRewards.map { it.toDomain() }
             txsFlow.value = dto.parsedTransactions.map { it.toDomain() }
+            dungeonRunsFlow.value = dto.dungeonRuns.map { it.toDomain() }
+            skillUnlocksFlow.value = dto.skillUnlocks.map { it.skillId }.toSet()
+            storyUnlocksFlow.value = dto.storyUnlocks.map { it.storyId }.toSet()
+            ownedBoonsFlow.value = dto.ownedBoons.map { it.boonId }.toSet()
             themeFlow.value = ThemeMode.entries.firstOrNull { it.name == dto.themeMode } ?: ThemeMode.AMOLED_DARK
+        }
+
+        override suspend fun recordFocusSessionStep(
+            eventId: String,
+            epochDay: Long,
+            recordedAtEpochMs: Long
+        ): Result<Int> = runCatching {
+            if (eventsFlow.value.any { it.id == eventId }) return@runCatching 0
+            eventsFlow.value = eventsFlow.value + ActivityEvent(eventId, "CURBOX_FOCUS", epochDay, 1, recordedAtEpochMs)
+            1
+        }
+
+        override suspend fun ensureActiveDungeonRun(
+            bossId: String?,
+            bossName: String?,
+            nowEpochMs: Long
+        ): DungeonRunState {
+            dungeonRunsFlow.value.firstOrNull { !it.isBossDefeated }?.let { return it }
+            val (run, _) = DungeonMapGenerator.createFreshRun("run_1", nowEpochMs, 1, bossId, nowEpochMs, bossName)
+            dungeonRunsFlow.value = listOf(run) + dungeonRunsFlow.value
+            return run
+        }
+
+        override suspend fun startNextDungeonRun(
+            bossId: String?,
+            bossName: String?,
+            nowEpochMs: Long
+        ): DungeonRunState {
+            val nextWeek = (dungeonRunsFlow.value.maxOfOrNull { it.weekIndex } ?: 0) + 1
+            val (run, _) = DungeonMapGenerator.createFreshRun("run_$nextWeek", nowEpochMs + nextWeek, nextWeek, bossId, nowEpochMs, bossName)
+            dungeonRunsFlow.value = listOf(run) + dungeonRunsFlow.value
+            return run
+        }
+
+        override suspend fun advanceDungeonNode(
+            runId: String,
+            targetNodeId: String,
+            nowEpochMs: Long
+        ): Result<DungeonMoveResult> = runCatching {
+            val run = dungeonRunsFlow.value.first { it.runId == runId }
+            val graph = DungeonMapGenerator.generate(run.seed)
+            val result = DungeonMapGenerator.advanceTo(run, graph, targetNodeId).getOrThrow()
+            dungeonRunsFlow.value = dungeonRunsFlow.value.map { if (it.runId == runId) result.updatedRun else it }
+            result
+        }
+
+        override suspend fun unlockSkillNode(
+            skillId: String,
+            nowEpochMs: Long
+        ): Result<SkillUnlockOutcome> = runCatching {
+            val earned = maxOf(dungeonRunsFlow.value.sumOf { it.skillPointsEarned }, bossesFlow.value.count { it.defeated })
+            val avail = SkillTreeCatalog.availablePoints(earned, skillUnlocksFlow.value)
+            val outcome = SkillTreeCatalog.unlock(skillId, skillUnlocksFlow.value, avail).getOrThrow()
+            skillUnlocksFlow.value = outcome.unlockedIds
+            outcome
+        }
+
+        override suspend fun draftBoon(boonId: String, runId: String?, nowEpochMs: Long): Boolean {
+            if (StoryAndBoonCatalog.boonById(boonId) == null || boonId in ownedBoonsFlow.value) return false
+            ownedBoonsFlow.value = ownedBoonsFlow.value + boonId
+            return true
         }
     }
 

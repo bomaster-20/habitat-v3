@@ -6,6 +6,7 @@
     <!-- ZERO cleartext HTTP, ZERO Analytics/Firebase, ZERO RECEIVE_SMS, ZERO READ_HEALTH_DATA_IN_BACKGROUND, -->
     <!-- ZERO WRITE_* health, ZERO WRITE_CALENDAR, ZERO WRITE_TASKS, ZERO broad storage permissions. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="org.tasks.permission.READ_TASKS" />
     <!-- Required by AnkiDroid FlashCardsContract even for read-only ContentResolver.query(). -->
@@ -13,6 +14,7 @@
 
     <!-- Optional foreground-only SMS inbox scan (NO RECEIVE_SMS background receiver). -->
     <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <!-- Health Connect 1.1.0 read-only permissions ONLY (ADR-0002). -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
@@ -52,10 +54,17 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="habitatv3" android:host="pair" />
             </intent-filter>
         </activity>
 

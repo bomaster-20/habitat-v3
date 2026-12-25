@@ -27,4 +27,21 @@ interface AppPreferencesRepository {
 
     val geminiModelId: Flow<String>
     suspend fun setGeminiModelId(modelId: String)
+
+    // Slice 5D Hub setup banner dismissal & real backup export flag (zero Room churn).
+    val setupBannerDismissed: Flow<Boolean>
+    suspend fun setSetupBannerDismissed(dismissed: Boolean)
+
+    val hasExportedBackup: Flow<Boolean>
+    suspend fun setHasExportedBackup(exported: Boolean)
+
+    // Slice 6 LAN QR Pairing registry & replay-protection nonces (zero Room churn).
+    val localDeviceId: Flow<String?>
+    suspend fun setLocalDeviceId(deviceId: String)
+
+    val pairedDevices: Flow<List<com.habitat.companion.v3.core.domain.sync.PairedDeviceRecord>>
+    suspend fun setPairedDevices(devices: List<com.habitat.companion.v3.core.domain.sync.PairedDeviceRecord>)
+
+    val seenPairingNonces: Flow<Set<String>>
+    suspend fun addSeenPairingNonce(nonce: String)
 }

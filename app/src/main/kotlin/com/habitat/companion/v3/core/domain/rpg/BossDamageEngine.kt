@@ -47,6 +47,27 @@ object BossDamageEngine {
         validEvaluatedDamage(task.evaluatedDamageOverride) ?: calculateStandardDamage(task)
 
     /**
+     * Slice 5C: applies capped Skill Tree + Boon modifiers on top of standard or evaluated task damage.
+     */
+    fun calculateDamage(task: HabitatTask, modifiers: CombatModifierBundle): Int {
+        val mod = modifiers.clamped()
+        val base = calculateDamage(task)
+        var total = base + mod.flatBaseDamageBonus
+        if (task.isFrog) total += mod.frogDamageBonus
+        if (task.isPr) total += mod.prDamageBonus
+        if (mod.critPercentBonus > 0 && (task.isFrog || task.isPr)) {
+            total += (total * mod.critPercentBonus) / 100
+        }
+        return total.coerceAtLeast(0)
+    }
+
+    /**
+     * Micro-damage dealt when completing a subtask (only when skills/boons unlock it).
+     */
+    fun calculateSubtaskMicroDamage(modifiers: CombatModifierBundle): Int =
+        modifiers.clamped().subtaskMicroDamage
+
+    /**
      * Pure idempotent subtask toggle. Updating a subtask updates progress cleanly
      * without ever double-dealing full parent task boss damage.
      */

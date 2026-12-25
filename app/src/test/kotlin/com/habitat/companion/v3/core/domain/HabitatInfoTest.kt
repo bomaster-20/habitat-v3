@@ -5,10 +5,10 @@ import org.junit.Test
 
 class HabitatInfoTest {
     @Test
-    fun constants_matchSlice5bIdentity() {
+    fun constants_matchSlice6Rc1Identity() {
         assertEquals("com.habitat.companion.v3", HabitatInfo.PACKAGE_ID)
-        assertEquals(5, HabitatInfo.SLICE)
+        assertEquals(6, HabitatInfo.SLICE)
         assertEquals("Habitat Companion V3", HabitatInfo.APP_NAME)
-        assertEquals("0.7.0-slice5b", HabitatInfo.VERSION_LABEL)
+        assertEquals("1.0.0-rc1", HabitatInfo.VERSION_LABEL)
     }
 }

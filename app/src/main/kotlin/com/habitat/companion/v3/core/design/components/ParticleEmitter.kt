@@ -67,11 +67,16 @@ fun ParticleEmitter(
         )
     }
 
-    val p = progress.value
-    if (p >= 0.99f) return
+    val isFinished = remember(progress) {
+        androidx.compose.runtime.derivedStateOf { progress.value >= 0.99f }
+    }
+    if (isFinished.value) return
 
-    val palette = listOf(primaryColor, secondaryColor, accentColor)
+    val palette = remember(primaryColor, secondaryColor, accentColor) {
+        listOf(primaryColor, secondaryColor, accentColor)
+    }
     Canvas(modifier = modifier) {
+        val p = progress.value
         val center = Offset(size.width / 2f, size.height * 0.36f)
         val maxDistance = size.minDimension * 0.44f
         val alpha = (1f - p).coerceIn(0f, 1f)

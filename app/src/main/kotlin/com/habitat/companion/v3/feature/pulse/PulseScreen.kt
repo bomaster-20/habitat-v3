@@ -36,8 +36,12 @@ import com.habitat.companion.v3.core.design.theme.tabular
 import com.habitat.companion.v3.core.domain.finance.ParsedTransaction
 import com.habitat.companion.v3.core.domain.integration.ActivityEvent
 import com.habitat.companion.v3.core.domain.model.IntegrationId
+import com.habitat.companion.v3.core.domain.rpg.CombatModifierBundle
+import com.habitat.companion.v3.core.domain.rpg.DungeonRunState
 import com.habitat.companion.v3.core.domain.rpg.HabitatTask
+import com.habitat.companion.v3.core.domain.rpg.RelicReward
 import com.habitat.companion.v3.feature.budget.FinanceBudgetLedgerCard
+import com.habitat.companion.v3.feature.rpg.RunRecapCard
 import com.habitat.companion.v3.integration.financealerts.FinanceSmsScanResult
 import com.habitat.companion.v3.ui.HealthConnectSpokeCard
 import com.habitat.companion.v3.ui.OpenGymSpokeCard
@@ -68,6 +72,10 @@ fun PulseScreen(
     onClearAllTransactions: () -> Unit,
     onSaveParsedTransaction: (ParsedTransaction) -> Unit,
     onOpenHubSpokes: () -> Unit,
+    activeRun: DungeonRunState? = null,
+    relics: List<RelicReward> = emptyList(),
+    ownedBoonCount: Int = 0,
+    modifiers: CombatModifierBundle = CombatModifierBundle.ZERO,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalHabitatColors.current
@@ -177,6 +185,20 @@ fun PulseScreen(
                     modifier = Modifier.padding(16.dp)
                 )
             }
+        }
+
+        // Hades-style real-data End-of-Day Run Recap
+        item {
+            RunRecapCard(
+                tasks = tasks,
+                activityEvents = activityEvents,
+                activeRun = activeRun,
+                workouts = spokeState.workoutSessions,
+                transactions = transactions,
+                relics = relics,
+                ownedBoonCount = ownedBoonCount,
+                modifiers = modifiers
+            )
         }
 
         if (fitnessOn) {

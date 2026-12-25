@@ -81,9 +81,9 @@ fun FinanceBudgetLedgerCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("finance_budget_ledger_card"),
-        shape = RoundedCornerShape(tokens.cardCornerRadiusDp),
+        shape = tokens.cardShape(),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(tokens.borderWidthDp, colors.border)
+        border = tokens.borderStroke(colors.border)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -112,24 +112,28 @@ fun FinanceBudgetLedgerCard(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Surface(
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(tokens.cardCornerRadiusDp - 6.dp),
+                    shape = tokens.cardShape((tokens.cardCornerRadiusDp - 6.dp).coerceAtLeast(6.dp)),
                     color = colors.elevated,
-                    border = BorderStroke(tokens.borderWidthDp, colors.border)
+                    border = tokens.borderStroke(colors.border)
                 ) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("INFLOW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(FinanceFormatting.formatEgp(summary.inflowMinorUnits), style = MaterialTheme.typography.titleSmall.tabular(), color = colors.positive)
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(FinanceFormatting.formatEgp(summary.inflowMinorUnits), style = MaterialTheme.typography.titleSmall.tabular(), color = colors.positive)
+                        }
                     }
                 }
                 Surface(
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(tokens.cardCornerRadiusDp - 6.dp),
+                    shape = tokens.cardShape((tokens.cardCornerRadiusDp - 6.dp).coerceAtLeast(6.dp)),
                     color = colors.elevated,
-                    border = BorderStroke(tokens.borderWidthDp, colors.border)
+                    border = tokens.borderStroke(colors.border)
                 ) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("OUTFLOW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(FinanceFormatting.formatEgp(summary.outflowMinorUnits), style = MaterialTheme.typography.titleSmall.tabular(), color = colors.danger)
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(FinanceFormatting.formatEgp(summary.outflowMinorUnits), style = MaterialTheme.typography.titleSmall.tabular(), color = colors.danger)
+                        }
                     }
                 }
             }
@@ -221,15 +225,17 @@ fun FinanceBudgetLedgerCard(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Text(
-                            text = FinanceFormatting.formatEgp(
-                                if (isCredit) tx.amountMinorUnits else -tx.amountMinorUnits,
-                                currency = tx.currency,
-                                signed = true
-                            ),
-                            style = MaterialTheme.typography.labelLarge.tabular(),
-                            color = if (isCredit) colors.positive else colors.danger
-                        )
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(
+                                text = FinanceFormatting.formatEgp(
+                                    if (isCredit) tx.amountMinorUnits else -tx.amountMinorUnits,
+                                    currency = tx.currency,
+                                    signed = true
+                                ),
+                                style = MaterialTheme.typography.labelLarge.tabular(),
+                                color = if (isCredit) colors.positive else colors.danger
+                            )
+                        }
                         IconButton(onClick = { onDeleteTransaction(tx.dedupHash) }) {
                             Icon(Icons.Outlined.Delete, contentDescription = "Delete entry", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -340,9 +346,9 @@ fun DeclarativeExtensionsCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("declarative_extensions_card"),
-        shape = RoundedCornerShape(tokens.cardCornerRadiusDp),
+        shape = tokens.cardShape(),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(tokens.borderWidthDp, colors.border)
+        border = tokens.borderStroke(colors.border)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),

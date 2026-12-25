@@ -97,23 +97,29 @@ import com.habitat.companion.v3.core.domain.integration.TasksDeltaCalculator
 import com.habitat.companion.v3.core.domain.model.IntegrationId
 import com.habitat.companion.v3.core.domain.model.IntegrationRegistry
 import com.habitat.companion.v3.core.domain.model.ThemeMode
+import com.habitat.companion.v3.core.domain.rpg.BoonDefinition
 import com.habitat.companion.v3.core.domain.rpg.BossState
+import com.habitat.companion.v3.core.domain.rpg.DungeonMapGenerator
+import com.habitat.companion.v3.core.domain.rpg.DungeonMapGraph
 import com.habitat.companion.v3.core.domain.rpg.HabitatTask
 import com.habitat.companion.v3.core.domain.rpg.RelicReward
+import com.habitat.companion.v3.core.domain.rpg.SkillTreeCatalog
+import com.habitat.companion.v3.core.domain.rpg.StoryAndBoonCatalog
 import com.habitat.companion.v3.core.domain.rpg.TaskSubtask
 import com.habitat.companion.v3.core.domain.ui.HabitatBuiltInPresets
 import com.habitat.companion.v3.core.domain.ui.HabitatUiConfig
 import com.habitat.companion.v3.core.domain.ui.NamedUiPreset
 import com.habitat.companion.v3.core.domain.ui.NavChromeStyle
 import com.habitat.companion.v3.core.domain.ui.NavigationFilterResolver
+import com.habitat.companion.v3.core.domain.ui.ThemePaletteMode
 import com.habitat.companion.v3.core.domain.ui.UiDestinationId
 import com.habitat.companion.v3.feature.budget.BackupBannerState
 import com.habitat.companion.v3.feature.budget.HubScreen
 import com.habitat.companion.v3.feature.hub.SpokeSetupWizardSheet
 import com.habitat.companion.v3.feature.hub.SynergyOverviewScreen
 import com.habitat.companion.v3.feature.pulse.PulseScreen
-import com.habitat.companion.v3.feature.rpg.BossesScreen
-import com.habitat.companion.v3.feature.studio.CustomizationStudioScreen
+import com.habitat.companion.v3.feature.rpg.JourneyScreen
+import com.habitat.companion.v3.feature.rpg.JourneyTab
 import com.habitat.companion.v3.integration.ExternalAppLauncher
 import com.habitat.companion.v3.integration.anki.AndroidAnkiGateway
 import com.habitat.companion.v3.integration.anki.AnkiGateway
@@ -170,9 +176,24 @@ class MainActivity : ComponentActivity() {
     private lateinit var fitnessGateway: FitnessGateway
     private lateinit var healthConnectGateway: HealthConnectGateway
     private lateinit var financeSmsScanner: AndroidFinanceSmsScanner
+    private val pendingDeepLinkState = mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        capturePairingDeepLink(intent)
+    }
+
+    private fun capturePairingDeepLink(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme == "habitatv3" && data.host == "pair") {
+            pendingDeepLinkState.value = data.toString()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        capturePairingDeepLink(intent)
         preferencesRepository = DataStoreAppPreferencesRepository(applicationContext)
         val database = HabitatDatabase.getInstance(applicationContext)
         habitatRepository = RoomHabitatRepository(database, preferencesRepository)
@@ -207,6 +228,23 @@ class MainActivity : ComponentActivity() {
                 .collectAsStateWithLifecycle(initialValue = false)
             val geminiModelId by preferencesRepository.geminiModelId
                 .collectAsStateWithLifecycle(initialValue = TaskRewardEngine.DEFAULT_MODEL)
+            val setupBannerDismissed by preferencesRepository.setupBannerDismissed
+                .collectAsStateWithLifecycle(initialValue = false)
+            val hasExportedBackup by preferencesRepository.hasExportedBackup
+                .collectAsStateWithLifecycle(initialValue = false)
+            val savedDeviceId by preferencesRepository.localDeviceId
+                .collectAsStateWithLifecycle(initialValue = null)
+            val pairedDevices by preferencesRepository.pairedDevices
+                .collectAsStateWithLifecycle(initialValue = emptyList())
+            val seenPairingNonces by preferencesRepository.seenPairingNonces
+                .collectAsStateWithLifecycle(initialValue = emptySet())
+            val pendingPairingDeepLinkUri by pendingDeepLinkState
+            val resolvedDeviceId = savedDeviceId ?: remember { UUID.randomUUID().toString() }
+            LaunchedEffect(savedDeviceId) {
+                if (savedDeviceId.isNullOrBlank()) {
+                    preferencesRepository.setLocalDeviceId(resolvedDeviceId)
+                }
+            }
             var maskedGeminiKeyPreview by remember { mutableStateOf<String?>(null) }
             LaunchedEffect(Unit) {
                 maskedGeminiKeyPreview = secretVault.getMaskedPreview()
@@ -238,6 +276,13 @@ class MainActivity : ComponentActivity() {
                         financeSmsScanEnabled = financeSmsScanEnabled,
                         geminiRewardsEnabled = geminiRewardsEnabled,
                         geminiModelId = geminiModelId,
+                        setupBannerDismissed = setupBannerDismissed,
+                        hasExportedBackup = hasExportedBackup,
+                        localDeviceId = resolvedDeviceId,
+                        pairedDevices = pairedDevices,
+                        seenPairingNonces = seenPairingNonces,
+                        pendingPairingDeepLinkUri = pendingPairingDeepLinkUri,
+                        onClearPendingPairingDeepLink = { pendingDeepLinkState.value = null },
                         maskedGeminiKeyPreview = maskedGeminiKeyPreview,
                         secretVault = secretVault,
                         geminiRewardEvaluator = geminiRewardEvaluator,
@@ -270,6 +315,12 @@ class MainActivity : ComponentActivity() {
                         onSetGeminiModelId = { modelId ->
                             scope.launch { preferencesRepository.setGeminiModelId(modelId) }
                         },
+                        onSetSetupBannerDismissed = { dismissed ->
+                            scope.launch { preferencesRepository.setSetupBannerDismissed(dismissed) }
+                        },
+                        onSetHasExportedBackup = { exported ->
+                            scope.launch { preferencesRepository.setHasExportedBackup(exported) }
+                        },
                         onSaveGeminiApiKey = { rawKey ->
                             scope.launch {
                                 secretVault.saveGeminiApiKey(rawKey)
@@ -282,6 +333,12 @@ class MainActivity : ComponentActivity() {
                                 maskedGeminiKeyPreview = null
                                 preferencesRepository.setGeminiRewardsEnabled(false)
                             }
+                        },
+                        onSetPairedDevices = { next ->
+                            scope.launch { preferencesRepository.setPairedDevices(next) }
+                        },
+                        onAddSeenPairingNonce = { nonce ->
+                            scope.launch { preferencesRepository.addSeenPairingNonce(nonce) }
                         }
                     )
                 }
@@ -300,6 +357,8 @@ private fun HabitatAppShell(
     financeSmsScanEnabled: Boolean,
     geminiRewardsEnabled: Boolean,
     geminiModelId: String,
+    setupBannerDismissed: Boolean,
+    hasExportedBackup: Boolean,
     maskedGeminiKeyPreview: String?,
     secretVault: LocalSecretVault,
     geminiRewardEvaluator: GeminiRewardEvaluator,
@@ -318,8 +377,17 @@ private fun HabitatAppShell(
     onSetFinanceSmsScanEnabled: (Boolean) -> Unit,
     onSetGeminiRewardsEnabled: (Boolean) -> Unit,
     onSetGeminiModelId: (String) -> Unit,
+    onSetSetupBannerDismissed: (Boolean) -> Unit,
+    onSetHasExportedBackup: (Boolean) -> Unit,
     onSaveGeminiApiKey: (String) -> Unit,
-    onClearGeminiApiKey: () -> Unit
+    onClearGeminiApiKey: () -> Unit,
+    localDeviceId: String = "",
+    pairedDevices: List<com.habitat.companion.v3.core.domain.sync.PairedDeviceRecord> = emptyList(),
+    seenPairingNonces: Set<String> = emptySet(),
+    pendingPairingDeepLinkUri: String? = null,
+    onClearPendingPairingDeepLink: () -> Unit = {},
+    onSetPairedDevices: (List<com.habitat.companion.v3.core.domain.sync.PairedDeviceRecord>) -> Unit = {},
+    onAddSeenPairingNonce: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -341,9 +409,9 @@ private fun HabitatAppShell(
             NavigationFilterResolver.resolveStartDestination(uiConfig.startDestination, visibleDestinations)
         )
     }
-    var showStudioOverlay by rememberSaveable { mutableStateOf(false) }
     var showBossesOverlay by rememberSaveable { mutableStateOf(false) }
     var showSynergyOverlay by rememberSaveable { mutableStateOf(false) }
+    var initialJourneyTab by remember { mutableStateOf<JourneyTab?>(null) }
     var synergyWizardSpoke by remember { mutableStateOf<IntegrationId?>(null) }
     var presetStatusBanner by remember { mutableStateOf<String?>(null) }
 
@@ -355,11 +423,22 @@ private fun HabitatAppShell(
 
     var selectedBossId by rememberSaveable { mutableStateOf<String?>(null) }
     var burstKey by remember { mutableIntStateOf(0) }
+    var lastHitDamage by remember { mutableIntStateOf(0) }
     var lastUnlockedRelic by remember { mutableStateOf<RelicReward?>(null) }
+    var pendingBoonChoices by remember { mutableStateOf<List<BoonDefinition>>(emptyList()) }
+    var newlyUnlockedThemeId by remember { mutableStateOf<String?>(null) }
     var backupBanner by remember { mutableStateOf<BackupBannerState>(BackupBannerState.Idle) }
+    var encryptedBackupBanner by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var pendingEncryptedPassphrase by remember { mutableStateOf<String?>(null) }
     var extensionBanner by remember { mutableStateOf<ExtensionValidationBanner>(ExtensionValidationBanner.Idle) }
     var pendingImportDto by remember { mutableStateOf<HabitatBackupDto?>(null) }
     var spokeState by remember { mutableStateOf(SpokeDashboardState()) }
+
+    LaunchedEffect(pendingPairingDeepLinkUri) {
+        if (!pendingPairingDeepLinkUri.isNullOrBlank()) {
+            currentDest = UiDestinationId.HUB
+        }
+    }
 
     val tasks by repository.observeTasks().collectAsStateWithLifecycle(initialValue = emptyList())
     val bosses by repository.observeBossStates().collectAsStateWithLifecycle(initialValue = emptyList())
@@ -367,6 +446,10 @@ private fun HabitatAppShell(
     val transactions by repository.observeTransactions().collectAsStateWithLifecycle(initialValue = emptyList())
     val activityEvents by repository.observeActivityEvents().collectAsStateWithLifecycle(initialValue = emptyList())
     val workoutSessions by repository.observeWorkoutSessions().collectAsStateWithLifecycle(initialValue = emptyList())
+    val dungeonRuns by repository.observeDungeonRuns().collectAsStateWithLifecycle(initialValue = emptyList())
+    val unlockedSkillIds by repository.observeUnlockedSkillIds().collectAsStateWithLifecycle(initialValue = emptySet())
+    val unlockedStoryIds by repository.observeUnlockedStoryIds().collectAsStateWithLifecycle(initialValue = emptySet())
+    val ownedBoonIds by repository.observeOwnedBoonIds().collectAsStateWithLifecycle(initialValue = emptySet())
 
     LaunchedEffect(workoutSessions) {
         spokeState = spokeState.copy(workoutSessions = workoutSessions)
@@ -376,6 +459,43 @@ private fun HabitatAppShell(
         bosses.firstOrNull { it.id == selectedBossId }
             ?: bosses.firstOrNull { !it.defeated }
             ?: bosses.firstOrNull()
+    }
+    val activeRun = remember(dungeonRuns) {
+        dungeonRuns.firstOrNull { !it.isBossDefeated } ?: dungeonRuns.firstOrNull()
+    }
+    val curboxFocusActive = (spokeState.curboxResult as? CurboxSyncResult.Connected)?.focus?.active == true
+    val activeModifiers = remember(unlockedSkillIds, ownedBoonIds) {
+        (SkillTreeCatalog.aggregateModifiers(unlockedSkillIds) + StoryAndBoonCatalog.aggregateBoonModifiers(ownedBoonIds)).clamped()
+    }
+    val activeDungeonCurrentLayer = remember(activeRun) {
+        val run = activeRun ?: return@remember 0
+        val graph = run.graphJson?.let { raw ->
+            runCatching {
+                kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+                    .decodeFromString(DungeonMapGraph.serializer(), raw)
+            }.getOrNull()
+        } ?: DungeonMapGenerator.generate(run.seed)
+        graph.nodeById(run.currentNodeId)?.layer ?: 0
+    }
+
+    LaunchedEffect(activeBoss?.id) {
+        if (dungeonRuns.isEmpty()) {
+            repository.ensureActiveDungeonRun(
+                bossId = activeBoss?.id,
+                bossName = activeBoss?.name,
+                nowEpochMs = System.currentTimeMillis()
+            )
+        }
+    }
+
+    val handleBossDefeatSignals: (Boolean, Set<String>, Long) -> Unit = { defeatedNow, unlockedThemes, seedMs ->
+        if (defeatedNow) {
+            val choices = StoryAndBoonCatalog.pickThreeBoonChoices(seed = seedMs, ownedIds = ownedBoonIds)
+            if (choices.isNotEmpty()) pendingBoonChoices = choices
+            val freshTheme = unlockedThemes.firstOrNull { it !in uiConfig.unlockedBossThemeIds }
+                ?: unlockedThemes.lastOrNull()
+            if (freshTheme != null) newlyUnlockedThemeId = freshTheme
+        }
     }
 
     val refreshEnabledSpokes: () -> Unit = {
@@ -435,6 +555,7 @@ private fun HabitatAppShell(
                             bossId = activeBoss?.id
                         ).onSuccess { outcome ->
                             if (outcome.unlockedRelic != null) lastUnlockedRelic = outcome.unlockedRelic
+                            handleBossDefeatSignals(outcome.bossDefeatedNow, outcome.newlyUnlockedThemes, nowMs)
                         }
                     } else {
                         repository.saveSpokeSyncState(computed.updatedState)
@@ -469,6 +590,7 @@ private fun HabitatAppShell(
                             bossId = activeBoss?.id
                         ).onSuccess { outcome ->
                             if (outcome.unlockedRelic != null) lastUnlockedRelic = outcome.unlockedRelic
+                            handleBossDefeatSignals(outcome.bossDefeatedNow, outcome.newlyUnlockedThemes, nowMs)
                         }
                     } else {
                         repository.saveSpokeSyncState(computed.updatedState)
@@ -513,6 +635,7 @@ private fun HabitatAppShell(
                             bossId = activeBoss?.id
                         ).onSuccess { outcome ->
                             if (outcome.unlockedRelic != null) lastUnlockedRelic = outcome.unlockedRelic
+                            handleBossDefeatSignals(outcome.bossDefeatedNow, outcome.newlyUnlockedThemes, nowMs)
                         }
                     } else {
                         repository.saveSpokeSyncState(computed.updatedState)
@@ -640,6 +763,7 @@ private fun HabitatAppShell(
                                 if (session.prCount > 0) prCrits++
                             }
                             if (outcome.unlockedRelic != null) lastUnlockedRelic = outcome.unlockedRelic
+                            handleBossDefeatSignals(outcome.bossDefeatedNow, outcome.newlyUnlockedThemes, nowMs)
                         }
                     }
                     val msg = "Imported $importedNew new / ${res.sessions.size} workouts ($prCrits PR crits)."
@@ -695,6 +819,7 @@ private fun HabitatAppShell(
                 }
                 dto
             }.onSuccess { dto ->
+                onSetHasExportedBackup(true)
                 backupBanner = BackupBannerState.Success(
                     "Exported v${dto.schemaVersion} backup (${dto.tasks.size} tasks, ${dto.bossStates.size} bosses, ${dto.relicRewards.size} relics)."
                 )
@@ -732,6 +857,61 @@ private fun HabitatAppShell(
                         if (err is BackupException) err.error.message else err.message ?: "Invalid backup JSON"
                     )
                 }
+        }
+    }
+
+    val exportEncryptedLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        val passphrase = pendingEncryptedPassphrase
+        pendingEncryptedPassphrase = null
+        if (uri == null || passphrase.isNullOrEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                val dto = repository.exportCurrentBackup()
+                val sealed = withContext(Dispatchers.Default) {
+                    com.habitat.companion.v3.core.data.backup.EncryptedBackupEnvelope.encrypt(dto, passphrase).getOrThrow()
+                }
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(sealed)
+                    } ?: error("Unable to open encrypted backup destination")
+                }
+                dto to sealed.size
+            }.onSuccess { (dto, sizeBytes) ->
+                onSetHasExportedBackup(true)
+                encryptedBackupBanner = true to "Exported encrypted .hbtenc (${sizeBytes / 1024 + 1} KB, ${dto.tasks.size} tasks)."
+            }.onFailure { err ->
+                encryptedBackupBanner = false to (err.message ?: "Encrypted backup export failed")
+            }
+        }
+    }
+
+    val importEncryptedLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val passphrase = pendingEncryptedPassphrase
+        pendingEncryptedPassphrase = null
+        if (uri == null || passphrase.isNullOrEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            val rawBytes = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error("Unable to read encrypted backup file")
+                }
+            }.getOrElse { err ->
+                encryptedBackupBanner = false to (err.message ?: "Unable to read .hbtenc file")
+                return@launch
+            }
+            val result = withContext(Dispatchers.Default) {
+                com.habitat.companion.v3.core.data.backup.EncryptedBackupEnvelope.decrypt(rawBytes, passphrase)
+            }
+            result.onSuccess { dto ->
+                pendingImportDto = dto
+                encryptedBackupBanner = true to "Unlocked verified .hbtenc backup — confirm overwrite below."
+            }.onFailure { err ->
+                encryptedBackupBanner = false to (err.message ?: "Wrong passphrase or tampered .hbtenc file.")
+            }
         }
     }
 
@@ -883,7 +1063,6 @@ private fun HabitatAppShell(
         }
 
         val activeRouteKey = when {
-            showStudioOverlay -> "STUDIO_OVERLAY"
             showSynergyOverlay -> "SYNERGY_OVERLAY"
             showBossesOverlay -> "BOSSES_OVERLAY"
             else -> currentDest.name
@@ -910,20 +1089,6 @@ private fun HabitatAppShell(
                         .widthIn(max = styleTokens.maxContentWidthDp)
                 ) { route ->
                     when (route) {
-                        "STUDIO_OVERLAY" -> CustomizationStudioScreen(
-                            uiConfig = uiConfig,
-                            enabledSpokes = enabledSpokes,
-                            systemDark = systemDark,
-                            presetStatusBanner = presetStatusBanner,
-                            onUpdateConfig = onUpdateUiConfig,
-                            onExportPresetJson = {
-                                exportPresetLauncher.launch("habitat-preset-${uiConfig.activePresetId}.json")
-                            },
-                            onImportPresetJson = {
-                                importPresetLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                            },
-                            onBack = { showStudioOverlay = false }
-                        )
 
                         "SYNERGY_OVERLAY" -> SynergyOverviewScreen(
                             enabledSpokes = enabledSpokes,
@@ -936,10 +1101,24 @@ private fun HabitatAppShell(
                             if (route == "BOSSES_OVERLAY") {
                                 BackHandler { showBossesOverlay = false }
                             }
-                            BossesScreen(
+                            JourneyScreen(
                                 bosses = bosses,
                                 activeBossId = activeBoss?.id,
                                 relics = relics,
+                                tasks = tasks,
+                                activityEvents = activityEvents,
+                                workouts = workoutSessions,
+                                transactions = transactions,
+                                dungeonRuns = dungeonRuns,
+                                unlockedSkillIds = unlockedSkillIds,
+                                unlockedStoryIds = unlockedStoryIds,
+                                ownedBoonIds = ownedBoonIds,
+                                unlockedBossThemeIds = uiConfig.unlockedBossThemeIds,
+                                curboxFocusActive = curboxFocusActive,
+                                lastHitKey = burstKey,
+                                lastHitDamage = lastHitDamage,
+                                pendingBoonChoices = pendingBoonChoices,
+                                newlyUnlockedThemeId = newlyUnlockedThemeId,
                                 onSelectActiveBoss = { bossId -> selectedBossId = bossId },
                                 onCreateBoss = { name, maxHp ->
                                     scope.launch {
@@ -956,6 +1135,9 @@ private fun HabitatAppShell(
                                         )
                                         repository.upsertBoss(newBoss)
                                         selectedBossId = newBoss.id
+                                        if (dungeonRuns.isEmpty()) {
+                                            repository.ensureActiveDungeonRun(newBoss.id, newBoss.name, nowMs)
+                                        }
                                     }
                                 },
                                 onExamWeekReset = { bossId ->
@@ -969,7 +1151,72 @@ private fun HabitatAppShell(
                                             snackbarHostState.showSnackbar("${boss.name} reset kindly to ${boss.maxHp} HP")
                                         }
                                     }
-                                }
+                                },
+                                onAdvanceToNode = { runId, nodeId ->
+                                    scope.launch {
+                                        repository.advanceDungeonNode(runId, nodeId, System.currentTimeMillis())
+                                            .onSuccess { move ->
+                                                val msg = when {
+                                                    move.lootAwarded -> "Loot Cache: +${move.bonusSkillPointAwarded} Skill Point"
+                                                    move.unlockedStoryBeacon -> "Story Beacon unlocked a Chronicle chapter"
+                                                    else -> "Advanced to ${move.enteredNode.title}"
+                                                }
+                                                snackbarHostState.showSnackbar(msg)
+                                            }
+                                            .onFailure { err ->
+                                                snackbarHostState.showSnackbar(err.message ?: "Unable to advance")
+                                            }
+                                    }
+                                },
+                                onStartNextRun = {
+                                    scope.launch {
+                                        val nextRun = repository.startNextDungeonRun(
+                                            bossId = activeBoss?.id,
+                                            bossName = activeBoss?.name,
+                                            nowEpochMs = System.currentTimeMillis()
+                                        )
+                                        snackbarHostState.showSnackbar("Started Week ${nextRun.weekIndex} procedural run")
+                                    }
+                                },
+                                onUnlockSkill = { skillId ->
+                                    scope.launch {
+                                        repository.unlockSkillNode(skillId, System.currentTimeMillis())
+                                            .onSuccess { outcome ->
+                                                if (outcome.newlyUnlocked) {
+                                                    snackbarHostState.showSnackbar("Skill unlocked • ${outcome.remainingPoints} SP left")
+                                                }
+                                            }
+                                            .onFailure { err ->
+                                                snackbarHostState.showSnackbar(err.message ?: "Could not unlock skill")
+                                            }
+                                    }
+                                },
+                                onPickBoon = { boonId ->
+                                    scope.launch {
+                                        val saved = repository.draftBoon(boonId, activeRun?.runId, System.currentTimeMillis())
+                                        pendingBoonChoices = emptyList()
+                                        if (saved) {
+                                            val name = StoryAndBoonCatalog.boonById(boonId)?.name ?: "Boon"
+                                            snackbarHostState.showSnackbar("Drafted $name")
+                                        }
+                                    }
+                                },
+                                onDismissBoonDraft = { pendingBoonChoices = emptyList() },
+                                onApplyBossTheme = { themeId ->
+                                    if (themeId in uiConfig.unlockedBossThemeIds) {
+                                        onUpdateUiConfig(
+                                            uiConfig.copy(
+                                                paletteMode = ThemePaletteMode.BOSS_UNLOCKED,
+                                                activePresetId = themeId
+                                            )
+                                        )
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar("Equipped Boss Theme")
+                                        }
+                                    }
+                                },
+                                onDismissUnlockedThemeBanner = { newlyUnlockedThemeId = null },
+                                initialTab = initialJourneyTab
                             )
                         }
 
@@ -988,7 +1235,11 @@ private fun HabitatAppShell(
                             onDeleteTransaction = { hash -> scope.launch { repository.deleteTransaction(hash) } },
                             onClearAllTransactions = { scope.launch { repository.clearAllTransactions() } },
                             onSaveParsedTransaction = onSaveParsedTxAction,
-                            onOpenHubSpokes = { currentDest = UiDestinationId.HUB }
+                            onOpenHubSpokes = { currentDest = UiDestinationId.HUB },
+                            activeRun = activeRun,
+                            relics = relics,
+                            ownedBoonCount = ownedBoonIds.size,
+                            modifiers = activeModifiers
                         )
 
                         UiDestinationId.BUDGET.name -> StandaloneBudgetScreen(
@@ -1039,7 +1290,13 @@ private fun HabitatAppShell(
                                 scope.launch {
                                     when (val res = curboxGateway.startFocusSession(pkg, groupId, minutes)) {
                                         is CurboxStartResult.Started -> {
-                                            snackbarHostState.showSnackbar("Started ${res.minutes}-min Curbox focus session")
+                                            val nowMs = System.currentTimeMillis()
+                                            repository.recordFocusSessionStep(
+                                                eventId = "curbox_${groupId}_${nowMs / 60_000L}",
+                                                epochDay = LocalDate.now().toEpochDay(),
+                                                recordedAtEpochMs = nowMs
+                                            )
+                                            snackbarHostState.showSnackbar("Started ${res.minutes}-min Curbox focus session (+1 step)")
                                             refreshEnabledSpokes()
                                         }
                                         is CurboxStartResult.Denied -> snackbarHostState.showSnackbar(res.reason)
@@ -1120,19 +1377,23 @@ private fun HabitatAppShell(
                             },
                             onCompleteTask = { task ->
                                 scope.launch {
+                                    val nowMs = System.currentTimeMillis()
                                     repository.completeTaskAndDamageBoss(
                                         taskId = task.id,
                                         bossId = activeBoss?.id,
-                                        completedAtEpochMs = System.currentTimeMillis()
+                                        completedAtEpochMs = nowMs
                                     ).onSuccess { outcome ->
+                                        lastHitDamage = outcome.damageDealt
                                         burstKey++
                                         if (outcome.unlockedRelic != null) {
                                             lastUnlockedRelic = outcome.unlockedRelic
                                         } else if (outcome.damageDealt > 0 && outcome.updatedBoss != null) {
+                                            val stepNote = if (outcome.stepsAwarded > 0) " • +${outcome.stepsAwarded} step" else ""
                                             snackbarHostState.showSnackbar(
-                                                "Dealt ${outcome.damageDealt} HP to ${outcome.updatedBoss.name}"
+                                                "Dealt ${outcome.damageDealt} HP to ${outcome.updatedBoss.name}$stepNote"
                                             )
                                         }
+                                        handleBossDefeatSignals(outcome.bossDefeatedNow, outcome.newlyUnlockedThemes, nowMs)
                                     }.onFailure { err ->
                                         snackbarHostState.showSnackbar(err.message ?: "Could not complete task")
                                     }
@@ -1144,6 +1405,10 @@ private fun HabitatAppShell(
                             lastUnlockedRelic = lastUnlockedRelic,
                             onDismissRelicDialog = { lastUnlockedRelic = null },
                             burstKey = burstKey,
+                            dungeonCurrentLayer = activeDungeonCurrentLayer,
+                            dungeonLayerCount = DungeonMapGenerator.LAYER_COUNT,
+                            dungeonStepsReady = activeRun?.availableSteps ?: 0,
+                            curboxFocusActive = curboxFocusActive,
                             onOpenBosses = {
                                 if (UiDestinationId.JOURNEY in visibleDestinations) {
                                     currentDest = UiDestinationId.JOURNEY
@@ -1153,129 +1418,214 @@ private fun HabitatAppShell(
                             }
                         )
 
-                        UiDestinationId.HUB.name -> HubScreen(
-                            themeMode = themeMode,
-                            enabledSpokes = enabledSpokes,
-                            financeSmsScanEnabled = financeSmsScanEnabled,
-                            transactions = transactions,
-                            lastSmsScanResult = spokeState.lastFinanceSmsResult,
-                            extensionBanner = extensionBanner,
-                            backupBanner = backupBanner,
-                            pendingImportDto = pendingImportDto,
-                            onThemeSelected = onThemeSelected,
-                            onActivateSpoke = { id ->
-                                onSetSpokeEnabled(id, true)
-                                if (id != IntegrationId.FITNESS_OPENGYM && id != IntegrationId.FINANCE_ALERTS) {
-                                    triggerSpokePermissionOrAction(id)
+                        UiDestinationId.HUB.name -> {
+                            val spokePermissionsGranted = remember(enabledSpokes, spokeState, financeSmsScanEnabled, context) {
+                                val notifEnabled = androidx.core.app.NotificationManagerCompat
+                                    .getEnabledListenerPackages(context)
+                                    .contains(context.packageName)
+                                val hasPerm: (String) -> Boolean = { perm ->
+                                    androidx.core.content.ContextCompat.checkSelfPermission(
+                                        context,
+                                        perm
+                                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                                 }
-                            },
-                            onDeactivateSpoke = { id ->
-                                onSetSpokeEnabled(id, false)
-                                if (id == IntegrationId.FINANCE_ALERTS) {
-                                    onSetFinanceSmsScanEnabled(false)
-                                }
-                            },
-                            onTriggerSpokeAction = triggerSpokePermissionOrAction,
-                            onRefreshSpokes = refreshEnabledSpokes,
-                            onOpenSynergyOverview = { showSynergyOverlay = true },
-                            onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
-                            geminiRewardsEnabled = geminiRewardsEnabled,
-                            geminiModelId = geminiModelId,
-                            maskedGeminiKeyPreview = maskedGeminiKeyPreview,
-                            onToggleGeminiRewards = onSetGeminiRewardsEnabled,
-                            onSelectGeminiModelId = onSetGeminiModelId,
-                            onSaveGeminiApiKey = { key ->
-                                onSaveGeminiApiKey(key)
-                                scope.launch { snackbarHostState.showSnackbar("Saved Gemini key encrypted in AndroidKeyStore.") }
-                            },
-                            onClearGeminiApiKey = {
-                                onClearGeminiApiKey()
-                                scope.launch { snackbarHostState.showSnackbar("Removed Gemini API key.") }
-                            },
-                            onOpenNotificationAccessSettings = {
-                                runCatching {
-                                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                                }.onFailure {
-                                    scope.launch { snackbarHostState.showSnackbar("Unable to open Notification Access settings") }
-                                }
-                            },
-                            onToggleFinanceSmsScan = { enable ->
-                                if (enable) {
-                                    smsPermissionLauncher.launch(Manifest.permission.READ_SMS)
-                                } else {
-                                    onSetFinanceSmsScanEnabled(false)
-                                }
-                            },
-                            onRunFinanceSmsScanNow = {
-                                scope.launch {
-                                    val res = financeSmsScanner.scanRecentInbox(repository)
-                                    spokeState = spokeState.copy(lastFinanceSmsResult = res)
-                                    if (res is FinanceSmsScanResult.PermissionDenied) {
-                                        smsPermissionLauncher.launch(Manifest.permission.READ_SMS)
+                                mapOf(
+                                    IntegrationId.CURBOX to ((spokeState.curboxResult as? CurboxSyncResult.Connected)?.isGranted == true),
+                                    IntegrationId.ANKI to (
+                                        hasPerm("com.ichi2.anki.permission.READ_WRITE_DATABASE") &&
+                                            spokeState.ankiResult !is AnkiSyncResult.PermissionDenied &&
+                                            spokeState.ankiResult !is AnkiSyncResult.ApiDisabledOrUninitialized
+                                        ),
+                                    IntegrationId.TASKS to hasPerm("org.tasks.permission.READ_TASKS"),
+                                    IntegrationId.CALENDAR to hasPerm(Manifest.permission.READ_CALENDAR),
+                                    IntegrationId.FITNESS_OPENGYM to true,
+                                    IntegrationId.HEALTH_CONNECT to (spokeState.healthResult is com.habitat.companion.v3.integration.healthconnect.HealthConnectSyncResult.Success),
+                                    IntegrationId.FINANCE_ALERTS to (notifEnabled || (financeSmsScanEnabled && hasPerm(Manifest.permission.READ_SMS)))
+                                )
+                            }
+                            HubScreen(
+                                uiConfig = uiConfig,
+                                systemDark = systemDark,
+                                enabledSpokes = enabledSpokes,
+                                spokePermissionsGranted = spokePermissionsGranted,
+                                taskCount = tasks.size,
+                                dungeonRunCount = dungeonRuns.size,
+                                setupBannerDismissed = setupBannerDismissed,
+                                hasExportedBackup = hasExportedBackup,
+                                financeSmsScanEnabled = financeSmsScanEnabled,
+                                transactions = transactions,
+                                lastSmsScanResult = spokeState.lastFinanceSmsResult,
+                                extensionBanner = extensionBanner,
+                                backupBanner = backupBanner,
+                                presetStatusBanner = presetStatusBanner,
+                                pendingImportDto = pendingImportDto,
+                                onUpdateUiConfig = onUpdateUiConfig,
+                                onDismissSetupBanner = { onSetSetupBannerDismissed(true) },
+                                onReopenSetupBanner = { onSetSetupBannerDismissed(false) },
+                                onActivateSpoke = { id ->
+                                    onSetSpokeEnabled(id, true)
+                                    if (id != IntegrationId.FITNESS_OPENGYM && id != IntegrationId.FINANCE_ALERTS) {
+                                        triggerSpokePermissionOrAction(id)
                                     }
-                                }
-                            },
-                            onDeleteTransaction = { hash ->
-                                scope.launch { repository.deleteTransaction(hash) }
-                            },
-                            onClearAllTransactions = {
-                                scope.launch { repository.clearAllTransactions() }
-                            },
-                            onSaveParsedTransaction = { tx ->
-                                scope.launch {
-                                    val saved = repository.saveTransactionIfUnique(tx)
-                                    snackbarHostState.showSnackbar(
-                                        if (saved) "Saved parsed transaction locally."
-                                        else "Duplicate collapsed by 10-min sliding-window dedup."
-                                    )
-                                }
-                            },
-                            onImportExtensionManifestFile = {
-                                extensionManifestLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                            },
-                            onValidateExtensionManifestJson = { rawJson ->
-                                ExtensionManifestValidator.validate(rawJson)
-                                    .onSuccess { manifest -> extensionBanner = ExtensionValidationBanner.Verified(manifest) }
-                                    .onFailure { err ->
-                                        extensionBanner = ExtensionValidationBanner.Rejected(
-                                            if (err is ExtensionValidationException) err.error.message else err.message ?: "Invalid manifest"
-                                        )
+                                },
+                                onDeactivateSpoke = { id ->
+                                    onSetSpokeEnabled(id, false)
+                                    if (id == IntegrationId.FINANCE_ALERTS) {
+                                        onSetFinanceSmsScanEnabled(false)
                                     }
-                            },
-                            onExportBackupClick = {
-                                exportLauncher.launch("habitat-backup-${LocalDate.now()}.json")
-                            },
-                            onImportBackupClick = {
-                                importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                            },
-                            onConfirmImportOverwrite = { dto ->
-                                pendingImportDto = null
-                                scope.launch {
+                                },
+                                onTriggerSpokeAction = triggerSpokePermissionOrAction,
+                                onRefreshSpokes = refreshEnabledSpokes,
+                                onOpenSynergyOverview = { showSynergyOverlay = true },
+                                onOpenToday = { currentDest = UiDestinationId.TODAY },
+                                onOpenJourneyMap = {
+                                    initialJourneyTab = JourneyTab.MAP
+                                    if (UiDestinationId.JOURNEY in visibleDestinations) {
+                                        currentDest = UiDestinationId.JOURNEY
+                                    } else {
+                                        showBossesOverlay = true
+                                    }
+                                },
+                                onOpenJourneySkillTree = {
+                                    initialJourneyTab = JourneyTab.SKILL_TREE
+                                    if (UiDestinationId.JOURNEY in visibleDestinations) {
+                                        currentDest = UiDestinationId.JOURNEY
+                                    } else {
+                                        showBossesOverlay = true
+                                    }
+                                },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+                                geminiRewardsEnabled = geminiRewardsEnabled,
+                                geminiModelId = geminiModelId,
+                                maskedGeminiKeyPreview = maskedGeminiKeyPreview,
+                                onToggleGeminiRewards = onSetGeminiRewardsEnabled,
+                                onSelectGeminiModelId = onSetGeminiModelId,
+                                onSaveGeminiApiKey = { key ->
+                                    onSaveGeminiApiKey(key)
+                                    scope.launch { snackbarHostState.showSnackbar("Saved Gemini key encrypted in AndroidKeyStore.") }
+                                },
+                                onClearGeminiApiKey = {
+                                    onClearGeminiApiKey()
+                                    scope.launch { snackbarHostState.showSnackbar("Removed Gemini API key.") }
+                                },
+                                onOpenNotificationAccessSettings = {
                                     runCatching {
-                                        repository.replaceAllFromBackup(dto)
-                                    }.onSuccess {
-                                        backupBanner = BackupBannerState.Success(
-                                            "Imported ${dto.tasks.size} tasks, ${dto.bossStates.size} bosses, and ${dto.relicRewards.size} relics."
-                                        )
-                                    }.onFailure { err ->
-                                        backupBanner = BackupBannerState.Error(err.message ?: "Import failed")
+                                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                                    }.onFailure {
+                                        scope.launch { snackbarHostState.showSnackbar("Unable to open Notification Access settings") }
                                     }
+                                },
+                                onToggleFinanceSmsScan = { enable ->
+                                    if (enable) {
+                                        smsPermissionLauncher.launch(Manifest.permission.READ_SMS)
+                                    } else {
+                                        onSetFinanceSmsScanEnabled(false)
+                                    }
+                                },
+                                onRunFinanceSmsScanNow = {
+                                    scope.launch {
+                                        val res = financeSmsScanner.scanRecentInbox(repository)
+                                        spokeState = spokeState.copy(lastFinanceSmsResult = res)
+                                        if (res is FinanceSmsScanResult.PermissionDenied) {
+                                            smsPermissionLauncher.launch(Manifest.permission.READ_SMS)
+                                        }
+                                    }
+                                },
+                                onDeleteTransaction = { hash ->
+                                    scope.launch { repository.deleteTransaction(hash) }
+                                },
+                                onClearAllTransactions = {
+                                    scope.launch { repository.clearAllTransactions() }
+                                },
+                                onSaveParsedTransaction = { tx ->
+                                    scope.launch {
+                                        val saved = repository.saveTransactionIfUnique(tx)
+                                        snackbarHostState.showSnackbar(
+                                            if (saved) "Saved parsed transaction locally."
+                                            else "Duplicate collapsed by 10-min sliding-window dedup."
+                                        )
+                                    }
+                                },
+                                onImportExtensionManifestFile = {
+                                    extensionManifestLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                },
+                                onValidateExtensionManifestJson = { rawJson ->
+                                    ExtensionManifestValidator.validate(rawJson)
+                                        .onSuccess { manifest -> extensionBanner = ExtensionValidationBanner.Verified(manifest) }
+                                        .onFailure { err ->
+                                            extensionBanner = ExtensionValidationBanner.Rejected(
+                                                if (err is ExtensionValidationException) err.error.message else err.message ?: "Invalid manifest"
+                                            )
+                                        }
+                                },
+                                onExportBackupClick = {
+                                    exportLauncher.launch("habitat-backup-${LocalDate.now()}.json")
+                                },
+                                onImportBackupClick = {
+                                    importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                },
+                                onExportPresetJson = {
+                                    exportPresetLauncher.launch("habitat-preset-${uiConfig.activePresetId}.json")
+                                },
+                                onImportPresetJson = {
+                                    importPresetLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                },
+                                onConfirmImportOverwrite = { dto ->
+                                    pendingImportDto = null
+                                    scope.launch {
+                                        runCatching {
+                                            repository.replaceAllFromBackup(dto)
+                                        }.onSuccess {
+                                            backupBanner = BackupBannerState.Success(
+                                                "Imported ${dto.tasks.size} tasks, ${dto.bossStates.size} bosses, and ${dto.relicRewards.size} relics."
+                                            )
+                                        }.onFailure { err ->
+                                            backupBanner = BackupBannerState.Error(err.message ?: "Import failed")
+                                        }
+                                    }
+                                },
+                                onCancelImportOverwrite = { pendingImportDto = null },
+                                activePresetName = activePresetName,
+                                localDeviceId = localDeviceId,
+                                pairedDevices = pairedDevices,
+                                seenPairingNonces = seenPairingNonces,
+                                pendingPairingDeepLinkUri = pendingPairingDeepLinkUri,
+                                onClearPendingPairingDeepLink = onClearPendingPairingDeepLink,
+                                onExportCurrentSnapshot = { repository.exportCurrentBackup() },
+                                onApplyMergedSync = { outcome ->
+                                    repository.replaceAllFromBackup(outcome.mergeResult.merged)
+                                    val updatedDevices = com.habitat.companion.v3.core.domain.sync.LanPairingGuard
+                                        .registerPairedDevice(pairedDevices, outcome.updatedPairingPayload, System.currentTimeMillis())
+                                    onSetPairedDevices(updatedDevices)
+                                    onAddSeenPairingNonce(outcome.updatedPairingPayload.oneTimeNonce)
+                                    snackbarHostState.showSnackbar("LAN sync complete with ${outcome.peerLabel}.")
+                                },
+                                onRevokePairedDevice = { deviceId ->
+                                    onSetPairedDevices(
+                                        com.habitat.companion.v3.core.domain.sync.LanPairingGuard
+                                            .revokeDevice(pairedDevices, deviceId)
+                                    )
+                                },
+                                encryptedBackupBanner = encryptedBackupBanner,
+                                onRequestExportEncryptedBackup = { passphrase ->
+                                    pendingEncryptedPassphrase = passphrase
+                                    exportEncryptedLauncher.launch("habitat-backup-${LocalDate.now()}.hbtenc")
+                                },
+                                onRequestImportEncryptedBackup = { passphrase ->
+                                    pendingEncryptedPassphrase = passphrase
+                                    importEncryptedLauncher.launch(arrayOf("application/octet-stream", "*/*"))
                                 }
-                            },
-                            onCancelImportOverwrite = { pendingImportDto = null },
-                            onOpenStudio = { showStudioOverlay = true },
-                            simpleModeActive = uiConfig.simpleMode,
-                            activePresetName = activePresetName
-                        )
+                            )
+                        }
                     }
                 }
             }
         }
 
         val onSelectNav: (String) -> Unit = { id ->
-            showStudioOverlay = false
             showSynergyOverlay = false
             showBossesOverlay = false
+            initialJourneyTab = null
             currentDest = UiDestinationId.valueOf(id)
         }
 

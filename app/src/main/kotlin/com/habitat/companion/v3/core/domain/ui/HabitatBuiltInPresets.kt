@@ -148,7 +148,7 @@ object HabitatBuiltInPresets {
         BossThemeSlot(
             id = "boss_obsidian_ember",
             name = "Obsidian Ember",
-            unlockHint = "Locked — Defeat a Weekly Boss (Slice 5C)",
+            unlockHint = "Defeat 1 Weekly Boss to unlock",
             previewAccentHex = 0xFFFF7A45L,
             previewSecondaryHex = 0xFFFFC15EL,
             previewBackgroundHex = 0xFF0A0605L,
@@ -157,7 +157,7 @@ object HabitatBuiltInPresets {
         BossThemeSlot(
             id = "boss_linen_sage",
             name = "Linen Sage",
-            unlockHint = "Locked — Defeat a Weekly Boss (Slice 5C)",
+            unlockHint = "Defeat 2 Weekly Bosses to unlock",
             previewAccentHex = 0xFF2E6F52L,
             previewSecondaryHex = 0xFF7FA98AL,
             previewBackgroundHex = 0xFFF2F0E8L,
