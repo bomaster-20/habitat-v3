@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Slice 5B permissions: strictly scoped, foreground-only / opt-in spokes. -->
+    <!-- INTERNET is used STRICTLY for opt-in, user-initiated HTTPS calls to generativelanguage.googleapis.com (BYOK Gemini). -->
+    <!-- ZERO cleartext HTTP, ZERO Analytics/Firebase, ZERO RECEIVE_SMS, ZERO READ_HEALTH_DATA_IN_BACKGROUND, -->
+    <!-- ZERO WRITE_* health, ZERO WRITE_CALENDAR, ZERO WRITE_TASKS, ZERO broad storage permissions. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="org.tasks.permission.READ_TASKS" />
+    <!-- Required by AnkiDroid FlashCardsContract even for read-only ContentResolver.query(). -->
+    <uses-permission android:name="com.ichi2.anki.permission.READ_WRITE_DATABASE" />
+
+    <!-- Optional foreground-only SMS inbox scan (NO RECEIVE_SMS background receiver). -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+
+    <!-- Health Connect 1.1.0 read-only permissions ONLY (ADR-0002). -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_NUTRITION" />
+    <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED" />
+
+    <queries>
+        <!-- Curbox API v7 discovery (release & debug installations) -->
+        <package android:name="neth.iecal.curbox" />
+        <package android:name="neth.iecal.curbox.debug" />
+        <intent>
+            <action android:name="neth.iecal.curbox.api.BIND" />
+        </intent>
+        <intent>
+            <action android:name="neth.iecal.curbox.api.REQUEST_PERMISSION" />
+        </intent>
+        <!-- AnkiDroid FlashCardsContract (read-only queries) -->
+        <package android:name="com.ichi2.anki" />
+        <!-- Tasks.org / OpenTasks provider visibility -->
+        <package android:name="org.tasks" />
+        <!-- Health Connect provider (Android 13 and below) -->
+        <package android:name="com.google.android.apps.healthdata" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.HabitatV3">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Health Connect permissions rationale (Android 13 and below) -->
+        <activity
+            android:name=".integration.healthconnect.HealthConnectRationaleActivity"
+            android:exported="true"
+            android:label="@string/health_rationale_title"
+            android:theme="@style/Theme.HabitatV3">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+
+        <!-- Health Connect permissions rationale alias (Android 14+) -->
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".integration.healthconnect.HealthConnectRationaleActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Opt-in finance alert notification listener (early-returns immediately when spoke is OFF). -->
+        <service
+            android:name=".integration.financealerts.FinanceAlertNotificationListenerService"
+            android:exported="false"
+            android:label="@string/finance_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+    </application>
+
+</manifest>

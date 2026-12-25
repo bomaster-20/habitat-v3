@@ -1,0 +1,6 @@
+{
+  "name": "Habitat V3",
+  "description": "Local-first Android companion hub with Milestone Bosses, Egypt finance SMS parsing, immutable Curbox focus locks, and encrypted LAN QR pairing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
