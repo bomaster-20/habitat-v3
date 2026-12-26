@@ -57,12 +57,21 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import com.habitat.companion.v3.core.data.ai.RewardEvaluatorResult
 import com.habitat.companion.v3.core.design.components.HabitatActivityHeatmap
 import com.habitat.companion.v3.core.design.components.HabitatBossProgressBar
+import com.habitat.companion.v3.core.design.components.HabitatEmptyStateCard
+import com.habitat.companion.v3.core.design.components.HabitatEmptyStateModel
+import com.habitat.companion.v3.core.design.components.HabitatLazyThumbCta
+import com.habitat.companion.v3.core.design.components.HabitatSectionCard
+import com.habitat.companion.v3.core.design.components.HabitatStoppingCueBanner
+import com.habitat.companion.v3.core.design.components.HabitatWhitespaceGroup
 import com.habitat.companion.v3.core.design.components.ParticleEmitter
 import com.habitat.companion.v3.core.design.components.SegmentPosition
+import com.habitat.companion.v3.core.design.theme.HabitatSpacing
 import com.habitat.companion.v3.core.design.theme.LocalHabitatColors
 import com.habitat.companion.v3.core.design.theme.LocalHabitatStyleTokens
 import com.habitat.companion.v3.core.design.theme.expressivePressScale
 import com.habitat.companion.v3.core.design.theme.tabular
+import com.habitat.companion.v3.core.ui.shell.HabitatHomeNextActionResolver
+import com.habitat.companion.v3.core.ui.shell.HomeActionKind
 import com.habitat.companion.v3.core.domain.ai.TaskRewardEngine
 import com.habitat.companion.v3.core.domain.ai.TaskRewardRequest
 import com.habitat.companion.v3.core.domain.integration.ActivityEvent
@@ -121,6 +130,13 @@ fun TodayScreen(
     dungeonLayerCount: Int = DungeonMapGenerator.LAYER_COUNT,
     dungeonStepsReady: Int = 0,
     curboxFocusActive: Boolean = false,
+    examLockdownRecommended: Boolean = false,
+    examWindowLabel: String? = null,
+    reviewShieldActive: Boolean = false,
+    stagedVoiceDraftCount: Int = 0,
+    warRoomSplitActive: Boolean = false,
+    timeBankDailyCapReached: Boolean = false,
+    onOpenAnki: () -> Unit = {},
     onOpenBosses: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -147,6 +163,29 @@ fun TodayScreen(
     val openTasks = remember(tasks) { tasks.filter { !it.completed } }
     val completedTasks = remember(tasks) {
         tasks.filter { it.completed }.sortedByDescending { it.completedAtEpochMs ?: it.createdAtEpochMs }
+    }
+    var dismissStoppingCue by rememberSaveable { mutableStateOf(false) }
+    val nextAction = remember(
+        curboxFocusActive,
+        stagedVoiceDraftCount,
+        reviewShieldActive,
+        openTasks,
+        enabledSpokes
+    ) {
+        HabitatHomeNextActionResolver.resolveNextAction(
+            curboxFocusActive = curboxFocusActive,
+            stagedVoiceDraftCount = stagedVoiceDraftCount,
+            reviewShieldActive = reviewShieldActive,
+            topOpenTaskTitle = openTasks.firstOrNull()?.title,
+            ankiEnabled = IntegrationId.ANKI in enabledSpokes
+        )
+    }
+    val stoppingCueKind = remember(timeBankDailyCapReached, dismissStoppingCue) {
+        if (dismissStoppingCue) null
+        else HabitatHomeNextActionResolver.resolveStoppingCue(
+            focusBlockCompletedNow = false,
+            timeBankDailyCapReached = timeBankDailyCapReached
+        )
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -208,95 +247,131 @@ fun TodayScreen(
                 }
             }
 
-            // Tabular KPI summary strip
+            // Read-only upstream advisory strip (strictly shown only when real flags fire)
+            if (examLockdownRecommended || warRoomSplitActive || stagedVoiceDraftCount > 0) {
+                item {
+                    HabitatSectionCard(
+                        title = if (examLockdownRecommended) {
+                            "Exam lockdown advisory${examWindowLabel?.let { " • $it" } ?: ""}"
+                        } else if (stagedVoiceDraftCount > 0) {
+                            "Staged voice drafts"
+                        } else {
+                            "War-room split active"
+                        },
+                        subtitle = when {
+                            examLockdownRecommended ->
+                                "Tightening advisory only — existing Curbox locks and Friction rules remain unchanged."
+                            stagedVoiceDraftCount > 0 ->
+                                "$stagedVoiceDraftCount draft(s) — needs manual proof check before credit applies."
+                            else ->
+                                "Local LAN focus companion state active."
+                        },
+                        accentStripColor = if (examLockdownRecommended) colors.danger else colors.gold,
+                        testTag = "today_advisory_card"
+                    ) {}
+                }
+            }
+
+            // Intentional ethical stopping cue (never shows "keep going" dark patterns)
+            if (stoppingCueKind != null) {
+                item {
+                    HabitatStoppingCueBanner(
+                        kind = stoppingCueKind,
+                        onStop = { dismissStoppingCue = true }
+                    )
+                }
+            }
+
+            // Paved-Path + Lazy-Thumb primary CTA (>= 56 dp)
+            item {
+                HabitatSectionCard(
+                    title = nextAction.title,
+                    subtitle = nextAction.subtitle,
+                    accentStripColor = colors.gold,
+                    testTag = "today_next_action_card"
+                ) {
+                    HabitatLazyThumbCta(
+                        label = nextAction.ctaLabel,
+                        onClick = {
+                            when (nextAction.kind) {
+                                HomeActionKind.CLEAR_ANKI_REVIEW_SHIELD -> onOpenAnki()
+                                HomeActionKind.RESUME_FOCUS_SESSION -> onRefreshSpokes()
+                                HomeActionKind.REVIEW_STAGED_VOICE_DRAFT,
+                                HomeActionKind.COMPLETE_TOP_TASK,
+                                HomeActionKind.START_FOCUS_BLOCK -> showAddDialog = true
+                            }
+                        },
+                        testTag = "today_lazy_thumb_cta"
+                    )
+                }
+            }
+
+            // Tabular KPI summary strip (one-axis whitespace grouping, zero double-nested cards)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(HabitatSpacing.Md)
                 ) {
-                    Surface(
+                    HabitatSectionCard(
                         modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, colors.border)
+                        testTag = "today_done_kpi_card"
                     ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "DONE TODAY",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = doneTodayCount.toString(),
-                                style = MaterialTheme.typography.headlineMedium.tabular(),
-                                color = colors.positive
-                            )
-                        }
+                        Text(
+                            text = "DONE TODAY",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = doneTodayCount.toString(),
+                            style = MaterialTheme.typography.headlineMedium.tabular(),
+                            color = colors.positive
+                        )
                     }
-                    Surface(
+                    HabitatSectionCard(
                         onClick = onOpenBosses,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("today_boss_peek_card"),
-                        shape = tokens.cardShape(),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = tokens.borderStroke(colors.border, colors.gold)
+                        modifier = Modifier.weight(1f),
+                        accentStripColor = if (activeBoss?.defeated == true) colors.positive else colors.gold,
+                        testTag = "today_boss_peek_card"
                     ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
+                        Text(
+                            text = activeBoss?.name?.uppercase() ?: "WEEKLY BOSS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.gold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (activeBoss != null) {
                             Text(
-                                text = activeBoss?.name?.uppercase() ?: "WEEKLY BOSS",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.gold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = "${activeBoss.currentHp}/${activeBoss.maxHp} HP",
+                                style = MaterialTheme.typography.titleLarge.tabular(),
+                                color = if (activeBoss.defeated) colors.positive else colors.gold
                             )
-                            if (activeBoss != null) {
-                                Text(
-                                    text = "${activeBoss.currentHp}/${activeBoss.maxHp} HP",
-                                    style = MaterialTheme.typography.titleLarge.tabular(),
-                                    color = if (activeBoss.defeated) colors.positive else colors.gold
-                                )
-                            } else {
-                                Text(
-                                    text = "Open Journey",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            DungeonMiniPathBar(
-                                layerCount = dungeonLayerCount,
-                                currentLayer = dungeonCurrentLayer,
-                                bossDefeated = activeBoss?.defeated == true,
-                                curboxFocusActive = curboxFocusActive
-                            )
+                        } else {
                             Text(
-                                text = "$dungeonStepsReady step${if (dungeonStepsReady == 1) "" else "s"} ready • Open →",
-                                style = MaterialTheme.typography.labelSmall.tabular(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "Open Journey",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
+                        DungeonMiniPathBar(
+                            layerCount = dungeonLayerCount,
+                            currentLayer = dungeonCurrentLayer,
+                            bossDefeated = activeBoss?.defeated == true,
+                            curboxFocusActive = curboxFocusActive
+                        )
+                        Text(
+                            text = "$dungeonStepsReady step${if (dungeonStepsReady == 1) "" else "s"} ready • Open →",
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
 
             // Live 12-week Activity Heatmap strictly from persisted Room timestamps & spoke events
             item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(tokens.cardCornerRadiusDp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(tokens.borderWidthDp, colors.border)
-                ) {
-                    HabitatActivityHeatmap(
-                        countsByDate = countsByDate,
-                        modifier = Modifier.padding(16.dp)
-                    )
+                HabitatSectionCard(testTag = "today_heatmap_card") {
+                    HabitatActivityHeatmap(countsByDate = countsByDate)
                 }
             }
 
@@ -339,39 +414,16 @@ fun TodayScreen(
 
             if (openTasks.isEmpty()) {
                 item {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("today_empty_state"),
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, colors.border)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.CheckCircle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(28.dp)
-                            )
-                            Text(
-                                text = "Your list is clear",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "No mock tasks are seeded. Add a real task above to log completions and deal damage to your active Milestone Boss.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    HabitatEmptyStateCard(
+                        state = HabitatEmptyStateModel.FirstRunEmpty(
+                            title = "Your list is clear",
+                            description = "No mock tasks are seeded. Add a real task to log completions and advance your day.",
+                            primaryCtaLabel = "Add Task",
+                            onPrimaryAction = { showAddDialog = true },
+                            icon = Icons.Outlined.CheckCircle
+                        ),
+                        testTag = "today_empty_state"
+                    )
                 }
             } else {
                 itemsIndexed(openTasks, key = { _, t -> t.id }) { index, task ->

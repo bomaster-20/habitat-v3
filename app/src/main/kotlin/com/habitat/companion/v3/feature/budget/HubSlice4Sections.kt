@@ -42,12 +42,15 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.habitat.companion.v3.core.data.hub.ExtensionManifestValidator
 import com.habitat.companion.v3.core.design.components.HabitatBottomSheet
+import com.habitat.companion.v3.core.design.components.HabitatSheetFrame
 import com.habitat.companion.v3.core.design.theme.LocalHabitatColors
 import com.habitat.companion.v3.core.design.theme.LocalHabitatStyleTokens
 import com.habitat.companion.v3.core.design.theme.tabular
 import com.habitat.companion.v3.core.domain.finance.ParsedTransaction
 import com.habitat.companion.v3.core.domain.finance.TransactionDirection
 import com.habitat.companion.v3.core.domain.hub.ExtensionManifestDto
+import com.habitat.companion.v3.core.domain.rpg.wrapped.WrappedPrivacySanitizer
+import com.habitat.companion.v3.core.ui.shell.HabitatHomeNextActionResolver
 import com.habitat.companion.v3.integration.financealerts.FinanceAlertIngestion
 import com.habitat.companion.v3.integration.financealerts.FinanceFormatting
 import com.habitat.companion.v3.integration.financealerts.FinanceSmsScanResult
@@ -109,31 +112,28 @@ fun FinanceBudgetLedgerCard(
                 )
             }
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = tokens.cardShape((tokens.cardCornerRadiusDp - 6.dp).coerceAtLeast(6.dp)),
-                    color = colors.elevated,
-                    border = tokens.borderStroke(colors.border)
-                ) {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("INFLOW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            Text(FinanceFormatting.formatEgp(summary.inflowMinorUnits), style = MaterialTheme.typography.titleSmall.tabular(), color = colors.positive)
-                        }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("INFLOW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            WrappedPrivacySanitizer.formatMinorUnitsCompact(summary.inflowMinorUnits, "EGP"),
+                            style = MaterialTheme.typography.titleMedium.tabular(),
+                            color = colors.positive
+                        )
                     }
                 }
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = tokens.cardShape((tokens.cardCornerRadiusDp - 6.dp).coerceAtLeast(6.dp)),
-                    color = colors.elevated,
-                    border = tokens.borderStroke(colors.border)
-                ) {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("OUTFLOW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            Text(FinanceFormatting.formatEgp(summary.outflowMinorUnits), style = MaterialTheme.typography.titleSmall.tabular(), color = colors.danger)
-                        }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("OUTFLOW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            WrappedPrivacySanitizer.formatMinorUnitsCompact(summary.outflowMinorUnits, "EGP"),
+                            style = MaterialTheme.typography.titleMedium.tabular(),
+                            color = colors.danger
+                        )
                     }
                 }
             }
@@ -203,34 +203,34 @@ fun FinanceBudgetLedgerCard(
                 HorizontalDivider(color = colors.border, thickness = tokens.borderWidthDp)
                 transactions.take(5).forEach { tx ->
                     val isCredit = tx.direction == TransactionDirection.CREDIT
-                    val hasArabic = tx.merchantOrCounterparty.any { it in '\u0600'..'\u06FF' }
+                    val sourceLabel = FinanceFormatting.sourceLabel(tx.source)
+                    val safeCategory = HabitatHomeNextActionResolver.formatSafeCounterpartyCategory(
+                        sourceLabel = sourceLabel,
+                        isCredit = isCredit
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            CompositionLocalProvider(
-                                LocalLayoutDirection provides if (hasArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
-                            ) {
-                                Text(
-                                    text = tx.merchantOrCounterparty,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
                             Text(
-                                text = FinanceFormatting.sourceLabel(tx.source),
+                                text = safeCategory,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Redacted locally • minor units",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                             Text(
-                                text = FinanceFormatting.formatEgp(
-                                    if (isCredit) tx.amountMinorUnits else -tx.amountMinorUnits,
-                                    currency = tx.currency,
-                                    signed = true
+                                text = HabitatHomeNextActionResolver.formatSignedMinorUnits(
+                                    amountMinorUnits = tx.amountMinorUnits,
+                                    currencyCode = tx.currency,
+                                    isCredit = isCredit
                                 ),
                                 style = MaterialTheme.typography.labelLarge.tabular(),
                                 color = if (isCredit) colors.positive else colors.danger
@@ -277,16 +277,17 @@ private fun FinanceDryRunSheet(
     }
 
     HabitatBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = tokens.contentPaddingDp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        HabitatSheetFrame(
+            title = "Dry-Run Alert Parser",
+            subtitle = "In-memory only — raw text is never saved",
+            onDismiss = onDismiss,
+            confirmLabel = "Save",
+            confirmEnabled = preview != null,
+            onConfirm = { preview?.let(onSave) },
+            testTag = "dry_run_sheet_frame"
         ) {
-            Text("Dry-Run Alert Parser", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
             Text(
-                text = "Paste a synthetic alert to test CIB Arabic, InstaPay, Telda, myCIB, or NBE Phone Cash parsing in memory. Raw text is never saved.",
+                text = "Paste a synthetic alert to test CIB Arabic, InstaPay, Telda, myCIB, or NBE Phone Cash parsing in memory.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -306,8 +307,9 @@ private fun FinanceDryRunSheet(
             )
             if (body.isNotBlank()) {
                 if (preview != null) {
+                    val isCredit = preview.direction == TransactionDirection.CREDIT
                     Text(
-                        text = "Parsed: ${FinanceFormatting.sourceLabel(preview.source)} • ${preview.direction.name} • ${FinanceFormatting.formatEgp(preview.amountMinorUnits, preview.currency)} • ${preview.merchantOrCounterparty}",
+                        text = "Parsed: ${HabitatHomeNextActionResolver.formatSafeCounterpartyCategory(FinanceFormatting.sourceLabel(preview.source), isCredit)} • ${HabitatHomeNextActionResolver.formatSignedMinorUnits(preview.amountMinorUnits, preview.currency, isCredit)}",
                         style = MaterialTheme.typography.bodySmall.tabular(),
                         color = colors.positive
                     )

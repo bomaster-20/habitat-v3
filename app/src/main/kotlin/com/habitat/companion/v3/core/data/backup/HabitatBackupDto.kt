@@ -45,7 +45,10 @@ import com.habitat.companion.v3.core.domain.rpg.shop.ShopAndRelicConfig
 import com.habitat.companion.v3.core.domain.rpg.skills.SkillTreeConfig
 import com.habitat.companion.v3.core.domain.rpg.wrapped.WeeklyWrappedReport
 import com.habitat.companion.v3.core.domain.rpg.wrapped.YearlyWrappedReport
+import com.habitat.companion.v3.core.domain.synergy.SynergyActivationRecord
+import com.habitat.companion.v3.core.domain.synergy.SynergyDiscoveryEntry
 import com.habitat.companion.v3.core.domain.synergy.SynergyId
+import com.habitat.companion.v3.core.domain.synergy.VoiceProofDraftCandidate
 import com.habitat.companion.v3.core.domain.timebank.FreeWeekdayPassRecord
 import com.habitat.companion.v3.core.domain.timebank.TimeBankCategory
 import com.habitat.companion.v3.core.domain.timebank.TimeBankConfig
@@ -94,7 +97,9 @@ data class HabitatBackupDto(
     // Wave 10G additive optional field (schemaVersion remains 1 for full backward compatibility).
     val rpgGamblingState: RpgGamblingBackupDto? = null,
     // Wave 10H additive optional field (schemaVersion remains 1 for full backward compatibility).
-    val rpgWrappedState: RpgWrappedBackupDto? = null
+    val rpgWrappedState: RpgWrappedBackupDto? = null,
+    // Wave 11 additive optional field (schemaVersion remains 1 for full backward compatibility).
+    val synergyState: SynergyBackupDto? = null
 ) {
     companion object {
         const val CURRENT_SCHEMA_VERSION: Int = 1
@@ -710,3 +715,35 @@ data class RpgWrappedBackupDto(
     val lastDiffKey: String? = null,
     val lastGeneratedEpochMs: Long? = null
 )
+
+/**
+ * Additive Wave 11 Cross-Module Synergy backup payload.
+ * Excludes synthetic Dev Lab activations and transient buff token flags (zero poison keys).
+ */
+@Serializable
+data class SynergyBackupDto(
+    val discoveredEntries: Map<String, SynergyDiscoveryEntry> = emptyMap(),
+    val recentActivations: List<SynergyActivationRecord> = emptyList(),
+    val seenSynergyRefs: List<String> = emptyList(),
+    val stagedVoiceCandidates: List<VoiceProofDraftCandidate> = emptyList(),
+    val lastDiffKey: String? = null,
+    val lastEvaluatedEpochMs: Long? = null
+) {
+    companion object {
+        fun fromState(
+            discoveredEntries: Map<SynergyId, SynergyDiscoveryEntry>,
+            recentActivations: List<SynergyActivationRecord>,
+            seenSynergyRefs: Set<String>,
+            stagedVoiceCandidates: List<VoiceProofDraftCandidate>,
+            lastDiffKey: String?,
+            lastEvaluatedEpochMs: Long?
+        ): SynergyBackupDto = SynergyBackupDto(
+            discoveredEntries = discoveredEntries.mapKeys { it.key.name },
+            recentActivations = recentActivations.filterNot { it.isSyntheticDev }.takeLast(50),
+            seenSynergyRefs = seenSynergyRefs.toList().takeLast(500),
+            stagedVoiceCandidates = stagedVoiceCandidates.takeLast(25),
+            lastDiffKey = lastDiffKey,
+            lastEvaluatedEpochMs = lastEvaluatedEpochMs
+        )
+    }
+}

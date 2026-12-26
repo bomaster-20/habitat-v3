@@ -21,7 +21,8 @@ enum class EventSource {
     SHOP,
     GAMBLING,
     ONBOARDING,
-    LAN_SYNC
+    LAN_SYNC,
+    SYNERGY
 }
 
 /**
@@ -380,6 +381,15 @@ sealed interface HabitatEvent {
         val synergyId: String,
         override val timestampEpochMs: Long,
         override val source: EventSource = EventSource.ONBOARDING
+    ) : HabitatEvent
+
+    data class SynergyTriggered(
+        val synergyId: String,
+        val refKey: String,
+        val xpDeltaAwarded: Int,
+        val goldDeltaAwarded: Int,
+        override val timestampEpochMs: Long,
+        override val source: EventSource = EventSource.SYNERGY
     ) : HabitatEvent
 
     data class LanSyncMerged(

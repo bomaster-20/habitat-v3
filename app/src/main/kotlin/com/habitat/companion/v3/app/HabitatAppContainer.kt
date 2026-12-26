@@ -39,6 +39,9 @@ import com.habitat.companion.v3.core.data.rpg.ShopPreferencesStore
 import com.habitat.companion.v3.core.data.rpg.SkillTreePreferencesStore
 import com.habitat.companion.v3.core.data.rpg.WrappedPreferencesStore
 import com.habitat.companion.v3.core.data.security.LocalSecretVault
+import com.habitat.companion.v3.core.data.synergy.DataStoreSynergyPreferencesStore
+import com.habitat.companion.v3.core.data.synergy.HabitatSynergyCoordinator
+import com.habitat.companion.v3.core.data.synergy.SynergyPreferencesStore
 import com.habitat.companion.v3.core.data.timebank.RoomTimeBankRepository
 import com.habitat.companion.v3.core.data.timebank.TimeBankRepository
 import com.habitat.companion.v3.core.domain.bus.DefaultHabitatEventBus
@@ -329,6 +332,28 @@ class HabitatAppContainer(context: Context) {
         rpgGamblingCoordinator = rpgGamblingCoordinator
     )
 
+    val synergyPreferencesStore: SynergyPreferencesStore =
+        DataStoreSynergyPreferencesStore(appContext)
+    val habitatSynergyCoordinator: HabitatSynergyCoordinator = HabitatSynergyCoordinator(
+        preferencesStore = synergyPreferencesStore,
+        eventBus = eventBus,
+        enabledModulesProvider = { onboardingCoordinator.state.value.enabledModules },
+        ankiPreferencesStore = ankiPreferencesStore,
+        calendarPreferencesStore = calendarPreferencesStore,
+        curboxPreferencesStore = curboxPreferencesStore,
+        tasksPreferencesStore = tasksPreferencesStore,
+        healthPreferencesStore = healthPreferencesStore,
+        fitnessPreferencesStore = fitnessPreferencesStore,
+        financePreferencesStore = financePreferencesStore,
+        rpgCoreCoordinator = rpgCoreCoordinator,
+        rpgBossCoordinator = rpgBossCoordinator,
+        rpgDungeonCoordinator = rpgDungeonCoordinator,
+        rpgCombatCoordinator = rpgCombatCoordinator,
+        rpgSkillTreeCoordinator = rpgSkillTreeCoordinator,
+        rpgShopCoordinator = rpgShopCoordinator,
+        rpgWrappedCoordinator = rpgWrappedCoordinator
+    )
+
     val devLabController: HabitatDevLabController = HabitatDevLabController(
         preferences = preferencesRepository,
         timeBankRepository = timeBankRepository,
@@ -356,7 +381,8 @@ class HabitatAppContainer(context: Context) {
         rpgSkillTreeCoordinator = rpgSkillTreeCoordinator,
         rpgShopCoordinator = rpgShopCoordinator,
         rpgGamblingCoordinator = rpgGamblingCoordinator,
-        rpgWrappedCoordinator = rpgWrappedCoordinator
+        rpgWrappedCoordinator = rpgWrappedCoordinator,
+        habitatSynergyCoordinator = habitatSynergyCoordinator
     )
 
     val spokeCoordinator: HabitatSpokeCoordinator = HabitatSpokeCoordinator(

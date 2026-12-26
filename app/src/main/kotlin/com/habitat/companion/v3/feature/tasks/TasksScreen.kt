@@ -17,12 +17,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,7 +40,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.habitat.companion.v3.R
 import com.habitat.companion.v3.core.data.ai.RewardEvaluatorResult
+import com.habitat.companion.v3.core.design.components.HabitatEmptyStateCard
+import com.habitat.companion.v3.core.design.components.HabitatEmptyStateModel
 import com.habitat.companion.v3.core.design.components.SegmentPosition
+import com.habitat.companion.v3.core.design.theme.HabitatShapeTokens
 import com.habitat.companion.v3.core.design.theme.LocalHabitatColors
 import com.habitat.companion.v3.core.design.theme.LocalHabitatStyleTokens
 import com.habitat.companion.v3.core.design.theme.tabular
@@ -77,9 +83,16 @@ fun TasksScreen(
     val colors = LocalHabitatColors.current
     val tokens = LocalHabitatStyleTokens.current
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
-    val openTasks = remember(tasks) { tasks.filter { !it.completed } }
-    val completedTasks = remember(tasks) { tasks.filter { it.completed } }
+    val openTasks = remember(tasks, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        tasks.filter { !it.completed && (q.isEmpty() || it.title.lowercase().contains(q) || it.tag.lowercase().contains(q)) }
+    }
+    val completedTasks = remember(tasks, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        tasks.filter { it.completed && (q.isEmpty() || it.title.lowercase().contains(q) || it.tag.lowercase().contains(q)) }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -129,40 +142,51 @@ fun TasksScreen(
             }
         }
 
+        item {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Search tasks or tags") },
+                singleLine = true,
+                shape = HabitatShapeTokens.Control,
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        IconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier.testTag("tasks_search_clear_button")
+                        ) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Clear search")
+                        }
+                    }
+                } else null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("tasks_search_input")
+            )
+        }
+
         if (openTasks.isEmpty()) {
             item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("tasks_empty_state"),
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(tokens.borderWidthDp, colors.border)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Text(
-                            text = "No open tasks",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Add a task above to track subtasks and drive progress.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                if (searchQuery.isNotBlank()) {
+                    HabitatEmptyStateCard(
+                        state = HabitatEmptyStateModel.SearchNoResults(
+                            query = searchQuery,
+                            onClearSearch = { searchQuery = "" }
+                        ),
+                        testTag = "tasks_search_empty_state"
+                    )
+                } else {
+                    HabitatEmptyStateCard(
+                        state = HabitatEmptyStateModel.FirstRunEmpty(
+                            title = "No open tasks",
+                            description = "Add a real task above to track subtasks and drive progress.",
+                            primaryCtaLabel = "New Task",
+                            onPrimaryAction = { showAddDialog = true },
+                            icon = Icons.Outlined.CheckCircle
+                        ),
+                        testTag = "tasks_empty_state"
+                    )
                 }
             }
         } else {

@@ -13,6 +13,7 @@ import com.habitat.companion.v3.core.data.rpg.RpgGamblingCoordinator
 import com.habitat.companion.v3.core.data.rpg.RpgShopCoordinator
 import com.habitat.companion.v3.core.data.rpg.RpgSkillTreeCoordinator
 import com.habitat.companion.v3.core.data.rpg.RpgWrappedCoordinator
+import com.habitat.companion.v3.core.data.synergy.HabitatSynergyCoordinator
 import com.habitat.companion.v3.core.data.timebank.TimeBankRepository
 import com.habitat.companion.v3.core.domain.rpg.BossDamageSource
 import com.habitat.companion.v3.core.domain.rpg.combat.CombatAction
@@ -92,7 +93,8 @@ class HabitatDevLabController(
     private val rpgSkillTreeCoordinator: RpgSkillTreeCoordinator? = null,
     private val rpgShopCoordinator: RpgShopCoordinator? = null,
     private val rpgGamblingCoordinator: RpgGamblingCoordinator? = null,
-    private val rpgWrappedCoordinator: RpgWrappedCoordinator? = null
+    private val rpgWrappedCoordinator: RpgWrappedCoordinator? = null,
+    private val habitatSynergyCoordinator: HabitatSynergyCoordinator? = null
 ) {
     val devLabEnabled = preferences.devLabEnabled
 
@@ -880,6 +882,32 @@ class HabitatDevLabController(
         else rpgWrappedCoordinator?.simulateYearlyWrapped(year, sparse, nowEpochMs, zoneId)
             ?: DevLabActionResult.Failed("RpgWrappedCoordinator is not configured")
 
+    suspend fun simulateSynergyEvaluation(
+        scenario: String = "ALL_ACTIVE",
+        nowEpochMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else habitatSynergyCoordinator?.simulateSynergyEvaluation(scenario, nowEpochMs, zoneId)
+            ?: DevLabActionResult.Failed("HabitatSynergyCoordinator is not configured")
+
+    suspend fun simulateVoiceToProofDraft(
+        nowEpochMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else habitatSynergyCoordinator?.simulateVoiceToProofDraft(nowEpochMs, zoneId)
+            ?: DevLabActionResult.Failed("HabitatSynergyCoordinator is not configured")
+
+    suspend fun simulateExamWeekLockdown(
+        daysRemaining: Int = 3,
+        nowEpochMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else habitatSynergyCoordinator?.simulateExamWeekLockdown(daysRemaining, nowEpochMs, zoneId)
+            ?: DevLabActionResult.Failed("HabitatSynergyCoordinator is not configured")
+
     suspend fun resetSyntheticDevData(): DevLabActionResult {
         if (!preferences.devLabEnabled.first()) return DevLabActionResult.Disabled()
         val timeBankDeleted = timeBankRepository.clearSyntheticDevEntries()
@@ -901,8 +929,9 @@ class HabitatDevLabController(
         val shopCleared = rpgShopCoordinator?.clearSyntheticShopState() ?: 0
         val gamblingCleared = rpgGamblingCoordinator?.clearSyntheticGamblingState() ?: 0
         val wrappedCleared = rpgWrappedCoordinator?.clearSyntheticWrappedState() ?: 0
+        val synergyCleared = habitatSynergyCoordinator?.clearSyntheticSynergyState() ?: 0
         return DevLabActionResult.Success(
-            summary = "Cleared synthetic Dev Lab rows, celebrations, Curbox, AI, tasks, calendar, Anki, Health, Fitness, Finance, RPG, Boss, Dungeon, Combat, Skills, Shop, Gambling & Wrapped only",
+            summary = "Cleared synthetic Dev Lab rows, celebrations, Curbox, AI, tasks, calendar, Anki, Health, Fitness, Finance, RPG, Boss, Dungeon, Combat, Skills, Shop, Gambling, Wrapped & Synergy only",
             details = mapOf(
                 "timeBankRowsDeleted" to timeBankDeleted.toString(),
                 "frictionRowsDeleted" to frictionDeleted.toString(),
@@ -922,7 +951,8 @@ class HabitatDevLabController(
                 "skillsCleared" to skillsCleared.toString(),
                 "shopCleared" to shopCleared.toString(),
                 "gamblingCleared" to gamblingCleared.toString(),
-                "wrappedCleared" to wrappedCleared.toString()
+                "wrappedCleared" to wrappedCleared.toString(),
+                "synergyCleared" to synergyCleared.toString()
             )
         )
     }

@@ -64,14 +64,28 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.habitat.companion.v3.R
 import com.habitat.companion.v3.core.design.components.HabitatBossProgressBar
+import com.habitat.companion.v3.core.design.components.HabitatEmptyStateCard
+import com.habitat.companion.v3.core.design.components.HabitatEmptyStateModel
+import com.habitat.companion.v3.core.design.components.HabitatLazyThumbCta
+import com.habitat.companion.v3.core.design.components.HabitatSectionCard
 import com.habitat.companion.v3.core.design.components.HabitatSegmentedCard
 import com.habitat.companion.v3.core.design.components.ParticleEmitter
 import com.habitat.companion.v3.core.design.components.SegmentPosition
 import com.habitat.companion.v3.core.design.components.StippleCanvas
 import com.habitat.companion.v3.core.design.theme.HabitatMotion
+import com.habitat.companion.v3.core.design.theme.HabitatRpgMood
+import com.habitat.companion.v3.core.design.theme.HabitatRpgMoodSurface
 import com.habitat.companion.v3.core.design.theme.LocalHabitatColors
+import com.habitat.companion.v3.core.design.theme.LocalHabitatRpgPalette
 import com.habitat.companion.v3.core.design.theme.LocalHabitatStyleTokens
+import com.habitat.companion.v3.core.design.theme.TorchstoneCavernPalette
+import com.habitat.companion.v3.core.design.theme.TownSunlightPalette
+import com.habitat.companion.v3.core.design.theme.habitatHitImpact
 import com.habitat.companion.v3.core.design.theme.tabular
+import com.habitat.companion.v3.core.domain.rpg.RpgCoreSnapshot
+import com.habitat.companion.v3.core.domain.rpg.wrapped.WrappedDataStatus
+import com.habitat.companion.v3.core.domain.synergy.SynergyTransientBuffs
+import com.habitat.companion.v3.core.ui.rpg.RpgMoodAndScreenMapper
 import com.habitat.companion.v3.core.domain.finance.ParsedTransaction
 import com.habitat.companion.v3.core.domain.integration.ActivityEvent
 import com.habitat.companion.v3.core.domain.integration.WorkoutSessionSummary
@@ -135,12 +149,38 @@ fun JourneyScreen(
     onApplyBossTheme: (String) -> Unit,
     onDismissUnlockedThemeBanner: () -> Unit,
     initialTab: JourneyTab? = null,
+    rpgEngineEnabled: Boolean = true,
+    rpgCoreSnapshot: RpgCoreSnapshot? = null,
+    synergyBuffs: SynergyTransientBuffs? = null,
+    onOpenShopForge: (() -> Unit)? = null,
+    onOpenCombatArena: (() -> Unit)? = null,
+    onOpenWrapped: (() -> Unit)? = null,
+    onOpenSynergyBoard: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalHabitatColors.current
     val tokens = LocalHabitatStyleTokens.current
     val reducedMotion = HabitatMotion.isReducedMotion()
     val haptic = LocalHapticFeedback.current
+
+    if (!rpgEngineEnabled) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(tokens.contentPaddingDp)
+                .testTag("journey_disabled_state"),
+            verticalArrangement = Arrangement.Center
+        ) {
+            HabitatEmptyStateCard(
+                state = HabitatEmptyStateModel.DataStatusEmpty(
+                    status = WrappedDataStatus.MODULE_DISABLED,
+                    moduleLabel = "RPG Engine"
+                ),
+                testTag = "journey_module_disabled_card"
+            )
+        }
+        return
+    }
 
     var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab ?: JourneyTab.MAP) }
     var compactMapMode by rememberSaveable { mutableStateOf(false) }
@@ -200,7 +240,7 @@ fun JourneyScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(tokens.itemGapDp + 4.dp)
         ) {
-            // Header
+            // Header (TOWN_SUNLIGHT mood)
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -209,9 +249,9 @@ fun JourneyScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (curboxFocusActive) "JOURNEY • FOCUS LOCK ACTIVE" else "JOURNEY & WEEKLY BOSS",
+                            text = if (curboxFocusActive) "JOURNEY • FOCUS LOCK ACTIVE" else "TOWN SUNLIGHT • JOURNEY HUB",
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (curboxFocusActive) colors.positive else colors.gold
+                            color = if (curboxFocusActive) colors.positive else TownSunlightPalette.accentPrimary
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -233,6 +273,104 @@ fun JourneyScreen(
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("New Boss", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+
+            // Town Sunlight hero readout + quick destinations + honest Synergy buff badges
+            if (rpgCoreSnapshot != null || onOpenShopForge != null || onOpenCombatArena != null) {
+                item {
+                    HabitatRpgMoodSurface(mood = HabitatRpgMood.TOWN_SUNLIGHT) {
+                        val sun = LocalHabitatRpgPalette.current
+                        val badges = remember(synergyBuffs) {
+                            synergyBuffs?.let {
+                                RpgMoodAndScreenMapper.synergyBuffBadges(it, liveHooksWired = false)
+                            }.orEmpty()
+                        }
+                        HabitatSectionCard(
+                            containerColor = sun.surface,
+                            contentColor = sun.inkPrimary,
+                            accentStripColor = sun.accentPrimary,
+                            testTag = "journey_town_summary_card"
+                        ) {
+                            if (rpgCoreSnapshot != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = "LVL ${rpgCoreSnapshot.level}",
+                                            style = MaterialTheme.typography.titleMedium.tabular(),
+                                            color = sun.inkPrimary
+                                        )
+                                        Text(
+                                            text = "HP ${rpgCoreSnapshot.currentHp}/${rpgCoreSnapshot.maxHp} • MP ${rpgCoreSnapshot.currentMana}/${rpgCoreSnapshot.maxMana}",
+                                            style = MaterialTheme.typography.labelSmall.tabular(),
+                                            color = sun.inkSecondary
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            text = "${rpgCoreSnapshot.goldBalance} Gold",
+                                            style = MaterialTheme.typography.titleMedium.tabular(),
+                                            color = sun.accentPrimary
+                                        )
+                                        Text(
+                                            text = "${rpgCoreSnapshot.xpIntoCurrentLevel}/${rpgCoreSnapshot.xpRequiredForNextLevel} XP",
+                                            style = MaterialTheme.typography.labelSmall.tabular(),
+                                            color = sun.inkSecondary
+                                        )
+                                    }
+                                }
+                            }
+                            if (badges.isNotEmpty()) {
+                                badges.forEach { badge ->
+                                    Text(
+                                        text = "${badge.label} — ${badge.detail}",
+                                        style = MaterialTheme.typography.labelSmall.tabular(),
+                                        color = sun.accentSecondary
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (onOpenShopForge != null) {
+                                    OutlinedButton(
+                                        onClick = onOpenShopForge,
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("open_shop_forge_button")
+                                    ) { Text("Shop & Forge", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                }
+                                if (onOpenCombatArena != null) {
+                                    OutlinedButton(
+                                        onClick = onOpenCombatArena,
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("open_combat_arena_button")
+                                    ) { Text("Arena", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                }
+                            }
+                            if (onOpenWrapped != null || onOpenSynergyBoard != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (onOpenWrapped != null) {
+                                        TextButton(
+                                            onClick = onOpenWrapped,
+                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("open_wrapped_button")
+                                        ) { Text("Wrapped 7/14", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    }
+                                    if (onOpenSynergyBoard != null) {
+                                        TextButton(
+                                            onClick = onOpenSynergyBoard,
+                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("open_synergy_board_button")
+                                        ) { Text("Synergies (7)", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -328,16 +466,16 @@ fun JourneyScreen(
                     if (activeRun != null && activeGraph != null) {
                         item {
                             val currentNode = activeGraph.nodeById(activeRun.currentNodeId) ?: activeGraph.startNode()
-                            HabitatSegmentedCard(
-                                position = SegmentPosition.SINGLE,
+                            HabitatSectionCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .testTag("journey_dungeon_card")
+                                    .testTag("journey_dungeon_card"),
+                                containerColor = TorchstoneCavernPalette.surface,
+                                contentColor = TorchstoneCavernPalette.inkPrimary,
+                                accentStripColor = TorchstoneCavernPalette.accentPrimary
                             ) {
                                 Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Row(
@@ -457,22 +595,27 @@ fun JourneyScreen(
                         }
                     }
 
-                    // Active Boss Hero Card with micro-shake & floating damage number
+                    // Active Boss Hero Card (TORCHSTONE_CAVERN mood) with reduced-motion-safe hit impact
                     item {
-                        Box(modifier = Modifier.graphicsLayer { translationX = shakeOffsetPx }) {
+                        Box(
+                            modifier = Modifier
+                                .habitatHitImpact(triggerKey = lastHitKey)
+                                .graphicsLayer { translationX = shakeOffsetPx }
+                        ) {
                             if (activeBoss != null) {
                                 val hpFraction = if (activeBoss.maxHp > 0) {
                                     activeBoss.currentHp.toFloat() / activeBoss.maxHp.toFloat()
                                 } else 0f
-                                val statusColor = if (activeBoss.defeated) colors.positive else colors.gold
+                                val statusColor = if (activeBoss.defeated) TorchstoneCavernPalette.verdant else TorchstoneCavernPalette.accentPrimary
 
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("active_boss_card"),
                                     shape = tokens.cardShape(tokens.cardCornerRadiusDp + 4.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    border = BorderStroke(tokens.borderWidthDp, if (activeBoss.defeated) colors.positive else colors.border)
+                                    color = TorchstoneCavernPalette.surface,
+                                    contentColor = TorchstoneCavernPalette.inkPrimary,
+                                    border = BorderStroke(tokens.borderWidthDp, if (activeBoss.defeated) TorchstoneCavernPalette.verdant else TorchstoneCavernPalette.border)
                                 ) {
                                     Box(modifier = Modifier.fillMaxWidth()) {
                                         StippleCanvas(

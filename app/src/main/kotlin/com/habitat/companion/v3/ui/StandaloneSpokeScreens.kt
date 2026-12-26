@@ -15,12 +15,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.habitat.companion.v3.core.design.components.HabitatEmptyStateCard
+import com.habitat.companion.v3.core.design.components.HabitatEmptyStateModel
 import com.habitat.companion.v3.core.design.components.HabitatExpressiveButton
-import com.habitat.companion.v3.core.design.components.HabitatSegmentedCard
-import com.habitat.companion.v3.core.design.components.SegmentPosition
 import com.habitat.companion.v3.core.design.theme.LocalHabitatColors
 import com.habitat.companion.v3.core.design.theme.LocalHabitatStyleTokens
 import com.habitat.companion.v3.core.domain.finance.ParsedTransaction
+import com.habitat.companion.v3.core.domain.rpg.wrapped.WrappedDataStatus
 import com.habitat.companion.v3.feature.budget.FinanceBudgetLedgerCard
 import com.habitat.companion.v3.integration.financealerts.FinanceSmsScanResult
 
@@ -74,7 +75,7 @@ fun StandaloneBudgetScreen(
         }
         if (!financeSpokeEnabled) {
             item {
-                EnableModuleCallout("Finance Alerts spoke is OFF. Activate it in Hub to enable live parsing.", onOpenHub)
+                EnableModuleCallout("Finance Alerts", onOpenHub)
             }
         }
     }
@@ -110,7 +111,7 @@ fun StandaloneFitnessScreen(
         if (enabled) {
             item { OpenGymSpokeCard(state = state, onImportJson = onImportJson) }
         } else {
-            item { EnableModuleCallout("openGym spoke is OFF. Activate it in Hub to import workout JSON backups.", onOpenHub) }
+            item { EnableModuleCallout("openGym", onOpenHub) }
         }
     }
 }
@@ -145,7 +146,7 @@ fun StandaloneHealthScreen(
         if (enabled) {
             item { HealthConnectSpokeCard(result = state.healthResult, onRequestPermissions = onRequestPermissions) }
         } else {
-            item { EnableModuleCallout("Health Connect spoke is OFF. Activate it in Hub for read-only foreground telemetry.", onOpenHub) }
+            item { EnableModuleCallout("Health Connect", onOpenHub) }
         }
     }
 }
@@ -186,23 +187,26 @@ fun StandaloneAnkiScreen(
                 )
             }
         } else {
-            item { EnableModuleCallout("AnkiDroid spoke is OFF. Activate it in Hub to read review counts.", onOpenHub) }
+            item { EnableModuleCallout("AnkiDroid", onOpenHub) }
         }
     }
 }
 
 @Composable
-private fun EnableModuleCallout(message: String, onOpenHub: () -> Unit) {
-    val tokens = LocalHabitatStyleTokens.current
-    HabitatSegmentedCard(position = SegmentPosition.SINGLE, modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(tokens.contentPaddingDp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+private fun EnableModuleCallout(moduleLabel: String, onOpenHub: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HabitatEmptyStateCard(
+            state = HabitatEmptyStateModel.DataStatusEmpty(
+                status = WrappedDataStatus.MODULE_DISABLED,
+                moduleLabel = moduleLabel
+            )
+        )
+        HabitatExpressiveButton(
+            onClick = onOpenHub,
+            outlined = true,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            HabitatExpressiveButton(onClick = onOpenHub, outlined = true) {
-                Text("Go to Hub", color = MaterialTheme.colorScheme.onSurface)
-            }
+            Text("Open Hub Settings", color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }

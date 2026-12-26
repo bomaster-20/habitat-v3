@@ -174,13 +174,13 @@ Executed **only after** Waves 1–11 engines and tests are verified:
 | **10G** | Phase 3 — RPG Engines | Isolated Virtual Gambling (all 5 modes; Bum Time when RPG OFF, Gold + Bum Time when RPG ON) | `[x]` |
 | **10H** | Phase 3 — RPG Engines | Weekly 7-stat + Yearly 14-page Wrapped Engine | `[x]` |
 | **11** | Phase 4 — Glue | All 7 Cross-Integration Synergies + Live `ON_RESUME` Setup Builder State (only Curbox + AI Proof default ON) + `habitatv3://pair` QR sync extension | `[ ]` |
-| **12A** | Phase 5 — UI & Craft | Design System, Pure AMOLED / Warm Paper, V2 Theme Editor, Chrome, Flexible 3–8+ Tab Bar & Double-Tap Search Bubble | `[ ]` |
-| **12B** | Phase 5 — UI & Craft | Morphing Animated Tab Icons, Selectable Celebration Overlay, Wiggly Downloading Bar, 20s Friction Gate, Quote Studio & `?` Hints | `[ ]` |
-| **12C** | Phase 5 — UI & Craft | Core Screens, Setup Builder, Finance Overhaul, Nested Anki Browser, Profile+Heatmap, Settings Overhaul & Dev Lab UI | `[ ]` |
-| **12D** | Phase 5 — UI & Craft | Stipple Bosses & 5-Branch Skill Tree Canvas | `[ ]` |
-| **12E** | Phase 5 — UI & Craft | Shop, Forging, Gambling Animations & Wrapped UI | `[ ]` |
-| **12F** | Phase 5 — UI & Craft | **Pokémon R/S/E Pixel Art Asset & Sprite Pipeline** | `[ ]` |
-| **12G** | Phase 5 — UI & Craft | **Pixel Dungeon Canvas, Stone-Brick Frame, Wipe & Zoom-Out Map** | `[ ]` |
+| **12A** | Phase 5 — UI & Craft | Design System, Pure AMOLED / Warm Paper, V2 Theme Editor, Chrome, Flexible 3–8+ Tab Bar & Double-Tap Search Bubble | `[x]` |
+| **12B** | Phase 5 — UI & Craft | Morphing Animated Tab Icons, Selectable Celebration Overlay, Wiggly Downloading Bar, 20s Friction Gate, Quote Studio & `?` Hints | `[x]` |
+| **12C** | Phase 5 — UI & Craft | Core Screens, Setup Builder, Finance Overhaul, Nested Anki Browser, Profile+Heatmap, Settings Overhaul & Dev Lab UI | `[x]` |
+| **12D** | Phase 5 — UI & Craft | Stipple Bosses & 5-Branch Skill Tree Canvas | `[x]` |
+| **12E** | Phase 5 — UI & Craft | Shop, Forging, Gambling Animations & Wrapped UI | `[x]` |
+| **12F** | Phase 5 — UI & Craft | **Pokémon R/S/E Pixel Art Asset & Sprite Pipeline** | `[x]` |
+| **12G** | Phase 5 — UI & Craft | **Pixel Dungeon Canvas, Stone-Brick Frame, Wipe & Zoom-Out Map** | `[x]` |
 | **12H** | Phase 5 — UI & Craft | True Tablet Multi-Pane Scaling & Final S21 FE / Honor Pad 10 QA | `[ ]` |
 
 ---
@@ -666,6 +666,215 @@ All findings below were verified directly against files on disk during Wave 0 (`
   - Optional additive `rpgWrappedState: RpgWrappedBackupDto? = null` (`schemaVersion = 1` preserved, legacy v1 JSON defaults `null`).
   - Thin delegations in `HabitatDevLabController`: `simulateWeeklyWrapped(sparse)`, `simulateYearlyWrapped(year, sparse)`, and `wrappedCleared` cleanup in `resetSyntheticDevData()`.
   - Manifest `<uses-permission>` count remains **`16`** (0 added); Room frozen at **v6 (`6.json`)**; `feature/rpg/*` Compose UI untouched (`4` files); test baseline: **`317/317`** unit tests passing (`+13` new Wave 10H tests).
+
+---
+
+### Appendix U — Wave 11 Finalized Cross-Module Synergy Glue Contract
+
+- **Pure-Kotlin Domain (`core/domain/synergy/` — reusing Slice 1C `SynergyId` & `SynergyRegistry` verbatim):**
+  - `SynergyRuntimeModels.kt` (`223` lines): `SynergyRuntimeStatus` (`ACTIVE`, `STANDBY`, `MODULE_DISABLED`, `COOLDOWN`), `SynergyRuleSpec`, `Wave11CombinedCeilings`, `SynergyTransientBuffs`, `VoiceProofDraftCandidate` (`init { require(!autoApproved) }`), `SynergyActivationRecord`, `SynergyDiscoveryEntry`, `SynergyInfographicCard`, `SynergyInputSnapshot`, `SynergyEvaluationResult`, `SynergySnapshot`.
+  - `SynergyCatalog.kt` (`86` lines): builds all 7 `SynergyRuleSpec` entries directly from `SynergyRegistry.specFor(id)` (single source of truth for canonical titles, descriptions, and dual-endpoint `HabitatModuleId` gates) + `validateSynergyCatalog()`.
+  - `SynergyLiveEvaluator.kt` (`553` lines): pure deterministic evaluator for all 7 synergies (`ANKI_REVIEW_SHIELD_AND_RECALL_CHAIN`, `FITNESS_RECOVERY_COMBAT_LOOP`, `FINANCE_BUDGET_DIVIDEND_AND_CINEMA`, `EXAM_WEEK_AUTO_LOCKDOWN`, `VOICE_TO_PROOF_PIPELINE`, `SENSOR_AND_WAR_ROOM_SPLIT`, `SYNERGY_DISCOVERY_AND_INFOGRAPHIC`), `isSelfEmittedEvent()`, `buildRefKey()`, `buildInfographicCards()` (exact 7 sanitized cards via `WrappedPrivacySanitizer.sanitizeShareText`), `composeEffectiveConfigs()`, and SHA-256 `computeSynergyDiffKey()`.
+  - Zero `android.*` imports, zero wall-clock calls, zero `org.json`, zero unseeded `Random`, and zero `.int.` segments.
+- **1-Hop Loop Safety, Dual-Endpoint Gating & Privacy/Fair-Play Invariants:**
+  - Deterministic dedup key `"synergy:<synergyId>:<sourceEventKey>"` tracked inside a bounded FIFO `seenSynergyRefs` ring (`MAX_SEEN_SYNERGY_REFS = 500`); self-emitted events (`EventSource.SYNERGY`, `SynergyTriggered`, `WrappedGenerated`) are ignored — max cascade depth = **1 hop**.
+  - Duplicate triggers for an already-seen `refKey` preserve `SynergyRuntimeStatus.ACTIVE` so SHA-256 `lastDiffKey` stays stable and redundant writes are skipped; `COOLDOWN` applies only when a *new* distinct `sourceKey` is suppressed inside `rewardCooldownMs`.
+  - If ANY required `HabitatModuleId` for a synergy is disabled, evaluation returns `MODULE_DISABLED` with zero writes, zero rewards, and zero emissions.
+  - **Zero lock/friction bypass:** `EXAM_WEEK_AUTO_LOCKDOWN` is tightening/advisory only; `cinemaPassTokenEligible` is advisory only; `VOICE_TO_PROOF_PIPELINE` strictly stages `autoApproved = false` draft candidates.
+  - **Zero gambling coupling:** `HabitatSynergyCoordinator` holds zero reference to `RpgGamblingCoordinator`; bonus RPG awards pass `applyMultipliers = false`.
+  - **Privacy:** All 7 `SynergyInfographicCard` payloads pass through `WrappedPrivacySanitizer.sanitizeShareText` (merchant-free, no raw SMS/voice transcripts or secrets).
+- **Anti-Compound Pure Buff Composition (`Wave11CombinedCeilings`):**
+  - Never mutates upstream persisted base configs. Composes `(baseConfig, skillMods, relicMods, synergyBuffs) -> effectiveConfig` clamped under: `MAX_XP_MULTIPLIER = 1.85`, `MAX_GOLD_MULTIPLIER = 1.85`, `MIN_PENALTY_MULTIPLIER = 0.45`, `MAX_BOSS_DAMAGE_MULTIPLIER = 2.05`, `MAX_ATTACK_MULTIPLIER = 2.00`, `MAX_DEFENSE_MULTIPLIER = 2.00`, `MAX_CRIT_CHANCE = 0.50`, `MAX_CRIT_MULTIPLIER = 2.75`, `MAX_FLEE_SUCCESS_CHANCE = 0.95`, `MAX_SHRINE_HEAL_PERCENT = 60`, `MIN_TRAP_DAMAGE_PERCENT = 2`, `MIN_PERMADEATH_GOLD_FEE_RATIO = 0.05`.
+  - Per-buff delta caps: `recallChainXpBonusDelta` `[0.0, 0.15]`, `fitnessCombatAttackDelta` / `fitnessDefenseDelta` `[-0.05, 0.15]`, `financeDividendGoldBonusDelta` `[0.0, 0.15]`.
+- **Persistence, Coordinator, Events, Backup & Dev Lab (`habitat_synergy`, `HabitatSynergyCoordinator.kt`):**
+  - `SynergyPreferencesStore.kt` (`60` lines) & `DataStoreSynergyPreferencesStore.kt` (`190` lines): isolated `habitat_synergy` DataStore (`kotlinx.serialization.json`), FIFO caps (`50` activations, `500` seen refs, `25` voice candidates), in-memory synthetic isolation.
+  - `HabitatSynergyCoordinator.kt` (`675` lines): `Mutex`-serialized orchestrator reading upstream snapshots read-only and exposing `snapshot`, `effectiveRewardConfig`, `effectiveBossConfig`, `effectiveDungeonConfig`, `effectiveCombatConfig`, `isReviewShieldActive()`, `isExamLockdownRecommended()`, `isCinemaPassEligible()`, `evaluateNow()`, `resetSynergyState()`, and in-memory Dev Lab methods (`simulateSynergyEvaluation`, `simulateVoiceToProofDraft`, `simulateExamWeekLockdown`, `clearSyntheticSynergyState`).
+  - `HabitatEvent.kt`: added `EventSource.SYNERGY` and `HabitatEvent.SynergyTriggered`.
+  - `HabitatBackupDto.kt`: added optional `synergyState: SynergyBackupDto? = null` (`schemaVersion = 1` preserved; excludes `cinemaPassTokenEligible` to stay free of `BackupCodec.forbiddenKeyTerms` `"token"`).
+  - `HabitatDevLabController.kt` (`959` lines): thin 1-line delegations + `synergyCleared` cleanup in `resetSyntheticDevData()`.
+- **Optional Unwired Upstream Injection Hooks (Prior Coordinators Kept Frozen):**
+  - `RpgCoreCoordinator`, `RpgBossCoordinator`, `RpgDungeonCoordinator`, and `RpgCombatCoordinator` do not yet accept optional `effective*ConfigProvider` lambdas to auto-consume live Wave 11 buffs; ready-to-wire providers live on `HabitatSynergyCoordinator` / `HabitatAppContainer`, alongside `isReviewShieldActive()`, `isExamLockdownRecommended()`, and `isCinemaPassEligible()` for Wave 12 UI/advisory consumers.
+- **Verified Baseline:**
+  - `compile_applet` green; **`327/327`** unit tests passing (`+10` new Wave 11 tests across `SynergyEngineTest`, `HabitatSynergyCoordinatorTest`, `BackupCodecTest`).
+  - Room frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count remains **`16`** (0 added); `feature/rpg/*` (`4` files) and all protected/prior coordinators untouched.
+
+---
+
+### Appendix V — Wave 12A Finalized Design System & Adaptive Shell Foundations Contract
+
+- **Packages & Additive Reuse (zero breaking edits to legacy callers):**
+  - `core/design/theme/`: `HabitatColorTokens.kt` (`299` lines), `HabitatShapeAndSpacing.kt` (`92` lines), `HabitatExpressiveMotion.kt` (`188` lines), `HabitatDesignRules.kt` (`152` lines). Existing `HabitatColors.kt`, `HabitatMotion.kt`, `HabitatTheme.kt`, `HabitatTypography.kt`, `HabitatStyleTokens.kt`, and `HabitatLiquidBackground.kt` remain untouched.
+  - `core/design/components/`: `HabitatSurfaces.kt` (`190` lines), `HabitatPrimaryCta.kt` (`125` lines), `HabitatEmptyState.kt` (`161` lines), `HabitatStoppingCue.kt` (`122` lines), `HabitatFloatingNavBar.kt` (`233` lines), `HabitatAdaptiveLayout.kt` (`124` lines), `HabitatSheetFrame.kt` (`149` lines).
+  - Reuses `ThemeRerollEngine.contrastRatio`, `HabitatMotion.isReducedMotion()`, `LocalHabitatStyleTokens`, `SpaceGrotesk`/`Inter`/`JetBrainsMono` local fonts, `WrappedDataStatus`, and `HabitatModuleId`.
+- **Two-Mood RPG Palette (`LocalHabitatRpgPalette`, `HabitatRpgMoodSurface`):**
+  - Original Habitat naming only (zero copyrighted IP names or ripped pixel assets).
+  - **`TownSunlightPalette`** (Shop / Forge / Relics / Town hub): warm parchment/sandstone surfaces, sunlit amber/terracotta accents, high-contrast espresso ink — verified min **`5.90:1`**, max **`14.52:1`**.
+  - **`TorchstoneCavernPalette`** (Dungeon / Boss / Combat rooms): deep slate/obsidian stone substrates, warm torch-gold highlights, emissive elemental accents (`ember`, `frost`, `arcane`, `verdant`, `shield`) — verified min **`7.41:1`**, max **`16.30:1`**.
+  - **`HabitatCoreLightColorScheme`** (min **`6.10:1`**, max **`15.74:1`**) and **`HabitatCoreDarkColorScheme`** (min **`7.13:1`**, max **`18.62:1`**).
+- **Spacing, Touch Targets, Shapes & Typography:**
+  - `HabitatSpacing`: `4/8/12/16/20/24/32 dp` grid (`SectionGap = 24.dp`, `OneAxisHorizontal = 16.dp`, `MaxReadingWidth = 680.dp`, `TwoPaneDetailMinWidth = 360.dp`).
+  - `HabitatTouchTargets`: `Minimum = 48.dp`, `PrimaryThumbCta = 56.dp`, `FloatingNavBarHeight = 64.dp`, `QuickActionSlot = 56.dp`.
+  - `HabitatShapeTokens`: `Compact = 8.dp`, `Chip = 12.dp`, `Control = 16.dp`, `Card = 20.dp`, `Sheet = 28.dp`, `FloatingNav = 32.dp`, chamfered fallback via `shapeFor(radius, pixelShapesEnabled)`.
+  - `HabitatTypeScale`: `15.sp`/`16.sp` base body defaults + `numeric(style)` (`tnum`) helper.
+- **Tactile Spring Motion & Physics (`HabitatExpressiveMotion`, `HabitatMotionPhysics`):**
+  - Named M3 Expressive springs (`spatialFast`, `spatialStandard`, `effectsFast`, `hitImpact`, `gentleFloat`) collapse cleanly to `snap()` when `LocalReducedMotion` or system `animator_duration_scale == 0` is active.
+  - GPU-only `Modifier.graphicsLayer` helpers: `habitatTactilePress`, `habitatHitImpact` (`0f` when reduced motion is enabled), `habitatSheetBackdropDepth`.
+  - Gesture/sheet constants: `SWIPE_BACK_PARALLAX_FRACTION = 0.35f`, `SHEET_BACKDROP_ZOOM_OUT_SCALE = 0.94f`.
+- **Card Hygiene & Ethical UX Primitives:**
+  - `HabitatSectionCard` (single-level tonal surface with `LocalHabitatCardNestingDepth` debug warning hairline/log against nested cards) + `HabitatWhitespaceGroup`.
+  - `HabitatLazyThumbCta` (`>= 56.dp` bottom-thumb-zone primary button + optional single `>= 48.dp` secondary ghost link).
+  - `HabitatEmptyStateCard` (`FirstRunEmpty`, `SearchNoResults`, `DataStatusEmpty(status: WrappedDataStatus)` — zero fabrication, zero Gambling nudges on `OPTED_OUT`).
+  - `HabitatStoppingCueBanner` (`FOCUS_BLOCK_COMPLETE`, `TIME_BANK_CAP_REACHED`, `GAMBLING_DAILY_CAP_REACHED` — calm stop CTA, zero infinite-scroll dark patterns).
+- **Adaptive Phone/Tablet Shell & Floating Navigation (`HabitatFloatingNavBar`, `HabitatAdaptiveScaffold`, `HabitatSheetFrame`):**
+  - `HabitatFloatingNavRules`: hard `3..5` item guardrail (ideal `3..4`), pure opt-in visibility gating (`RPG` requires `RPG_ENGINE`; `GAMBLING` requires `gamblingEnabled && GAMBLING_STAKES`), pins `TODAY` & `HUB` so users can never lock themselves out.
+  - `HabitatAdaptiveBreakpoints` (measured via `BoxWithConstraints`): `COMPACT` (`< 600 dp`) bottom floating bar, `MEDIUM` (`600..839 dp`) side navigation rail + bounded reading width, `EXPANDED` (`>= 840 dp`, 11-inch tablet class) side navigation rail + optional 2-pane split.
+  - `HabitatSheetFrame`: drag handle, Close/Title/Confirm header (`>= 48.dp` targets), and `WindowInsets.navigationBars` padding.
+- **Verified Baseline:**
+  - Compose/M3 versions verified in `gradle/libs.versions.toml`: Compose BOM `2025.05.00`, Material 3 `1.5.0`, `material-icons-extended`. Zero new third-party dependencies added.
+  - `compile_applet` green; **`336/336`** unit tests passing (`+9` new Wave 12A tests).
+  - Room frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count remains **`16`**; all Phase 1–4 engines/coordinators, `HabitatDevLabController.kt` (`959`), `MainActivity.kt` (`311`), `HabitatNavigationHost.kt` (`1092`), and `feature/rpg/*` (`4` files) untouched.
+
+---
+
+### Appendix W — Wave 12B Finalized Adaptive Shell & Core Screens Migration Contract
+
+- **Pure-Kotlin Shell & Next-Action Resolvers (`core/ui/shell/`, zero `android.*`):**
+  - `HabitatShellNavMapper.kt` (`143` lines): resolves `HabitatWindowSizeClass` (`COMPACT < 600 dp`, `MEDIUM 600..839 dp`, `EXPANDED >= 840 dp`) into `HabitatPaneMode` (`SINGLE_COMPACT`, `RAIL_SINGLE_BOUNDED`, `RAIL_TWO_PANE`), gates destinations against `enabledModules` (`RPG_ENGINE`, `FINANCE_ALERTS`, `ANKI_DROID`, `OPEN_GYM`, `HEALTH_CONNECT`) and explicitly hides any Gambling destination when `gamblingEnabled == false`, pins `TODAY` first and `HUB` last in Compact mode regardless of input order, and caps Compact floating tabs at `3..4` (hard guardrail `3..5`) and wide-rail destinations at `<= 7`.
+  - `HabitatHomeNextActionResolver.kt` (`112` lines): deterministic Paved-Path priority (`RESUME_FOCUS_SESSION` -> `REVIEW_STAGED_VOICE_DRAFT` -> `CLEAR_ANKI_REVIEW_SHIELD` -> `COMPLETE_TOP_TASK` -> `START_FOCUS_BLOCK`; zero Gambling nudges when idle, manual proof check subtitle for `VOICE_TO_PROOF_PIPELINE` drafts), `resolveStoppingCue(...)` (`GAMBLING_DAILY_CAP_REACHED` -> `TIME_BANK_CAP_REACHED` -> `FOCUS_BLOCK_COMPLETE`), integer-only (`Long`) `formatSignedMinorUnits(...)` via `WrappedPrivacySanitizer.formatMinorUnitsCompact`, and merchant-free `formatSafeCounterpartyCategory(...)` via `WrappedPrivacySanitizer.sanitizeShareText`.
+- **Auto-Hide Routes & Live Adaptive Shell:**
+  - `AUTO_HIDE_ROUTE_KEYS`: `SYNERGY_OVERLAY`, `BOSSES_OVERLAY`, `FOCUS_SESSION`, `FRICTION_GATE`, `TYPED_QUOTE_LOCK`, `ACTIVE_WORKOUT`, `TASK_EDITOR` (plus `activeDeepFocusSession == true`).
+  - `MainActivity.kt` (`317` lines): provides `LocalReducedMotion` driven by `uiConfig.simpleMode || uiConfig.motionScale <= 0.01f`.
+  - `HabitatAdaptiveLayout.kt` (`126` lines): added optional `containerColor: Color = MaterialTheme.colorScheme.background` parameter so `HabitatLiquidBackground` shows through `HabitatAdaptiveScaffold`.
+  - `HabitatNavigationHost.kt` (`1,121` lines): wired onto `HabitatAdaptiveScaffold(containerColor = Color.Transparent)` + `HabitatWideNavigationRail` (`Medium`/`Expanded`) + `HabitatFloatingNavBar` (`Compact`, auto-hiding), `HabitatMotionPhysics.SWIPE_BACK_PARALLAX_FRACTION` (`0.35f`, collapsing to `tween(0)` when reduced motion is enabled), and read-only Synergy/Gambling snapshot bindings.
+- **Migrated Core Productivity & Spoke Screens:**
+  - `TodayScreen.kt` (`549` lines): read-only Synergy advisory `HabitatSectionCard` (`examLockdownRecommended`, `warRoomSplitActive`, `stagedVoiceDraftCount`), `HabitatStoppingCueBanner` (`TIME_BANK_CAP_REACHED`), Paved-Path `HabitatLazyThumbCta` (`>= 56.dp`), single-level `HabitatSectionCard` surfaces, and `HabitatEmptyStateCard(FirstRunEmpty)`.
+  - `TasksScreen.kt` (`252` lines): live search/filter input with clear button distinguishing `FirstRunEmpty` vs. `SearchNoResults` via `HabitatEmptyStateCard`.
+  - `StandaloneSpokeScreens.kt` (`212` lines): replaced `EnableModuleCallout` with `HabitatEmptyStateCard(DataStatusEmpty(WrappedDataStatus.MODULE_DISABLED, moduleLabel))` + `Open Hub Settings`.
+  - `HubSlice4Sections.kt` (`460` lines): removed double-nested `INFLOW`/`OUTFLOW` boxes, eliminated raw `merchantOrCounterparty` strings in ledger rows and dry-run preview in favor of `HabitatHomeNextActionResolver.formatSafeCounterpartyCategory(...)` + integer-only `Long` `formatSignedMinorUnits(...)`, and wrapped `FinanceDryRunSheet` inside `HabitatSheetFrame`.
+- **Legacy Theme Coexistence:**
+  - Existing `core/design/theme/` & `core/design/components/` primitives (`HabitatColors`, `HabitatMotion`, `HabitatTheme`, `HabitatTypography`, `HabitatStyleTokens`, `HabitatLiquidBackground`) remain referenced across `43` files while Wave 12A/12B components are layered additively; RPG/Wrapped/Gambling/Synergy screen migrations remain queued for Wave 12C+.
+- **Verified Baseline:**
+  - `compile_applet` green; **`346/346`** unit tests passing (`+10` new Wave 12B tests: `HabitatShellNavMapperTest` `6`, `HabitatHomeNextActionResolverTest` `4`).
+  - Guardrails: `perms=16`, `android_in_domain=0`, `dot_int=0`, `destructive_mig=0`, `firebase_ads_billing=0`, `db_version=6`, `feature_rpg_files=4`, `float_money_wave12b=0`.
+  - Frozen Phase 1–4 engines/coordinators and `HabitatDevLabController.kt` (`959`) remain 100% untouched. The 4 optional Wave 11 coordinator injection lambdas (`RpgCoreCoordinator`, `RpgBossCoordinator`, `RpgDungeonCoordinator`, `RpgCombatCoordinator`) remain ready to wire in a dedicated future turn.
+
+---
+
+### Appendix X — Wave 12C Finalized Two-Mood RPG, Wrapped, Gambling & Synergy UI Contract
+
+- **Pure-Kotlin Display & Safety Mappers (`core/ui/`, zero `android.*`):**
+  - `core/ui/rpg/RpgMoodAndScreenMapper.kt` (`150` lines): maps two-mood RPG screens verbatim, defines `WAVE_12C_AUTO_HIDE_ROUTES`, gates `shouldTriggerHitImpact(...)`, formats `enemyIntentLabel(...)`, checks `combatStoppingCueNeeded(...)`, and produces honest `synergyBuffBadges(..., liveHooksWired = false)` (`"Computed (pending live hook)"` vs `"Active"`).
+  - `core/ui/wrapped/WrappedViewerStateMapper.kt` (`143` lines): deterministically maps `7` weekly stats and `14` yearly pages, keeps `NO_DATA` / `MODULE_DISABLED` / `OPTED_OUT` neutral with zero fabrication, and enforces `isSafeToShare == true` before exposing any share-card preview.
+  - `core/ui/gambling/GamblingUiGuardMapper.kt` (`111` lines): neutrally blocks access when `gamblingEnabled == false` (zero upsells/nudges), surfaces the `applyMultipliers = false` fairness banner, requires explicit `HabitatSheetFrame` confirmation before wagering `BUM_TIME_MINUTES`, triggers `StoppingCueKind.GAMBLING_DAILY_CAP_REACHED` on caps/self-exclusion, and formats RTPs with exact integer basis-point math (`0.960 -> "96.0%"`).
+  - `core/ui/synergy/SynergyBoardMapper.kt` (`142` lines): reads canonical definitions via public `SynergyCatalog.ruleFor(id)`, builds all `7` sanitized infographic cards + `discoveredCount / 7`, marks `VOICE_TO_PROOF_PIPELINE` drafts `"Draft — needs manual proof check"`, and exposes `UNWIRED_HOOK_NOTICE`.
+- **Two-Mood RPG Assignment:**
+  - **`TOWN_SUNLIGHT` (`TownSunlightPalette`):** `JOURNEY`, `SHOP`, `FORGE`, `RELICS`, `SKILL_TREE`.
+  - **`TORCHSTONE_CAVERN` (`TorchstoneCavernPalette`):** `DUNGEON_MAP`, `BOSS_ARENA`, `COMBAT`, `RUN_RECAP`.
+- **Wave 12C Auto-Hide Routes (`WAVE_12C_AUTO_HIDE_ROUTES`):**
+  - Kept separate from Wave 12B's tested `HabitatShellNavMapper.AUTO_HIDE_ROUTE_KEYS` (`7` keys unchanged). Covers the `6` immersive Wave 12C routes via `RpgMoodAndScreenMapper.shouldAutoHideChrome(routeKey)` passed into `activeDeepFocusSession` in `HabitatNavigationHost.kt`.
+- **Migrated & New Feature Screens:**
+  - `feature/rpg/`: `RunRecapCard.kt` (`195`, exact `egpSpentTodayMinor: Long` replacing `Double`), `DungeonMapCanvas.kt` (`549`, `TorchstoneCavernPalette` stone/torch-gold/emissive node accents), `SkillTreeScreen.kt` (`548`, `TownSunlightPalette` header + `HabitatSectionCard`), `JourneyScreen.kt` (`1,108`, defaulted optional Wave 12C params, `MODULE_DISABLED` empty state, synergy buff pills, quick links, `habitatHitImpact`), `ShopAndForgeScreen.kt` (`406`, `TOWN_SUNLIGHT` tabs, `HabitatLazyThumbCta`, `HabitatSheetFrame` confirms), `CombatArenaScreen.kt` (`360`, `TORCHSTONE_CAVERN` roster/arena/combat, intent chips, 48h downed notice, `>= 48.dp` actions, `HabitatStoppingCueBanner`).
+  - `feature/wrapped/WrappedViewerScreen.kt` (`396`): Weekly 7-stat feed + Yearly 14-page `HorizontalPager` (instant snap under `rememberEffectiveReducedMotion()`), `>= 48.dp` controls, visible `disclaimerNote`/`coverageNote`, sanitized `HabitatSheetFrame` share preview.
+  - `feature/gambling/GamblingFairPlayScreen.kt` (`359`): neutral `OPTED_OUT` gate when disabled, published RTPs, `applyMultipliers = false` banner, single-round wager stepper (zero auto-spin), crash-safe Blackjack `Hit`/`Stand`, mandatory `HabitatSheetFrame` confirm for `BUM_TIME_MINUTES`, 24h non-shortenable self-exclusion pause.
+  - `feature/synergy/SynergyDiscoveryScreen.kt` (`175`): read-only `discoveredCount / 7`, `UNWIRED_HOOK_NOTICE`, advisory cards, sanitized 7-card list, manual `evaluateNow` refresh trigger.
+- **Thin Route Wiring:**
+  - `app/HabitatWave12CRoutes.kt` (`223` lines) isolates coordinator adapters so `HabitatNavigationHost.kt` stays compact at **`1,192` lines** (`MainActivity.kt` untouched at `317` lines).
+- **Verified Baseline & Parked Hooks:**
+  - `compile_applet` green; **`357/357`** unit tests passing (`+11` new Wave 12C tests: `RpgMoodAndScreenMapperTest`, `WrappedViewerStateMapperTest`, `GamblingUiGuardMapperTest`, `SynergyBoardMapperTest`).
+  - Guardrails: `perms=16`, `android_in_domain=0`, `dot_int=0`, `destructive_mig=0`, `firebase_ads_billing=0`, `db_version=6`, `copyrighted_ip_wave12c=0`, `float_money_wave12c=0`, `legacy_theme_files=42`.
+  - All `14` frozen Phase 1–4 files remain untouched; the `4` optional Wave 11 coordinator injection lambdas (`RpgCoreCoordinator`, `RpgBossCoordinator`, `RpgDungeonCoordinator`, `RpgCombatCoordinator`) remain parked for a dedicated hook wave and disclosed honestly in UI copy. Phase 5 still has `12D–12H` open in `README.md`.
+
+---
+
+### Appendix Y — Wave 12D Finalized Procedural Stipple Boss & 5-Branch Skill Tree Canvas Contract
+
+- **Procedural Stipple Boss Blueprints (`core/ui/rpg/StippleBossGenerator.kt`, `486` lines — zero `android.*`):**
+  - Cross-runtime deterministic **FNV-1a 64-bit** seed (`"habitat_stipple_v1|$bossId|${tier.name}|${elementTag.lowercase()}"`) feeding `kotlin.random.Random(seed)` (zero `Math.random()`, zero `Random.Default`, zero wall-clock calls, zero `String.hashCode()` drift).
+  - `6` original abstract geometric archetypes (`CROWN`, `HORN`, `SHIELD`, `WING`, `SPIRAL`, `MONOLITH`) derived deterministically from `(bossId, tier, elementTag)` matching all `52` canonical `DefaultBossCatalog` bosses and combat `EnemyKind`s with zero copyrighted IP silhouettes.
+  - **Dot-budget caps:** `MAX_PORTRAIT_DOTS = 520` (hero portrait) and `MAX_THUMBNAIL_DOTS = 160` (deterministic importance-preserving stride prioritizing `ACCENT`/`EMBER_RIM`/`HIGHLIGHT` contour dots).
+  - **`5` explicit visual states (`StippleBossState`):** `LOCKED` (muted low-alpha silhouette), `ACTIVE`, `LOW_HP` (`<= 30%` HP, high-contrast danger/ember rim), `DEFEATED` (subdued + diagonal strike glyph), and `DOWNED_RECOVERY` (cool subdued slate/frost tint).
+- **Stipple Boss Canvas (`feature/rpg/StippleBossCanvas.kt`, `291` lines — `TORCHSTONE_CAVERN`):**
+  - **Zero `onDraw` allocations:** Blueprint, tone alpha map, radial gradient brush, and reusable glyph `Path` are all precomputed via `remember(...)`.
+  - Ambient breathing scale/aura pulse and `Modifier.habitatHitImpact` shake strictly gated behind `rememberEffectiveReducedMotion()` / `LocalReducedMotion`.
+  - Explicit TalkBack `contentDescription` conveying boss name, tier, and status.
+  - Wired into **`CombatArenaScreen.kt` (`404` lines):** hero portrait (`160.dp`) on active combat enemy card and responsive thumbnail/portrait (`64.dp`/`96.dp`) on active roster boss card.
+- **5-Branch Radial Skill Tree Layout (`core/ui/rpg/SkillTreeCanvasLayout.kt`, `339` lines — zero `android.*`):**
+  - Consumes canonical Wave 10E **`DefaultSkillTreeCatalog`** verbatim (`5` branches × `5` nodes = `25` nodes: `FOCUS_STUDY`, `ANKI_RECALL`, `FITNESS_RECOVERY`, `DISCIPLINE_FINANCE`, `DUNGEON_TACTICS` — zero duplicated enums or node IDs).
+  - Symmetric **5-sector radial hub** (`72°` separation from `(0.50f, 0.50f)` starting at `-90°`): `TIER1_RADIUS = 0.135f`, `TIER2_RADIUS = 0.242f` (`±17.5°`), `TIER3_RADIUS = 0.340f`, `TIER4_RADIUS = 0.432f`, `HEADER_RADIUS = 0.484f`.
+  - Zoom/pan bounds: `MIN_ZOOM = 0.85f`, `MAX_ZOOM = 2.60f`; `fitTransform(...)` and `clampTransform(...)` prevent losing the tree off-screen.
+  - Hit-test guarantee: `findNodeAt(..., minHitRadiusPx = 24.dp)` reserves `>= 48.dp` effective touch target diameter even at minimum zoom.
+  - Honest mastery-tag disclosures via `pendingHookNotesFor(node)` (`studyProofMasteryTag`, `ankiMasteryTag`, `financeDividendTag`).
+- **Interactive Skill Tree Canvas & Accessible Screen (`feature/rpg/SkillTreeGraphCanvas.kt` `401`, `SkillTreeScreen.kt` `555` — `TOWN_SUNLIGHT`):**
+  - **Zero `onDraw` allocations:** Pre-measured `TextLayoutResult` branch labels (`rememberTextMeasurer()`), precomputed `PathEffect.dashPathEffect`, and reusable diamond/check `Path` objects.
+  - Pinch-to-zoom + drag pan (`detectTransformGestures`), double-tap reset, dedicated `>= 48.dp` **"Reset View"** button, explicit `>= 48.dp` **`Canvas` / `List` view toggle** for TalkBack/keyboard parity, and `UNLOCKABLE` pulse gated behind `rememberEffectiveReducedMotion()`.
+  - **`ModalBottomSheet` + `HabitatSheetFrame`** node inspector displaying branch, tier, prerequisite checklist (`✓` / `○`), exact cost (`tnum`), honest pending-hook notices, and `>= 48.dp` unlock/close actions.
+  - Keeps Slice 5C legacy 3-branch Room progress inside an explicit collapsible toggle so `JourneyScreen.kt` (`1,108`) and `HabitatNavigationHost.kt` (`1,192`) remain untouched.
+- **Verified Baseline:**
+  - `compile_applet` green; **`367/367`** unit tests passing (`+10` new Wave 12D tests: `StippleBossGeneratorTest` `5`, `SkillTreeCanvasLayoutTest` `5`).
+  - Guardrails: `perms=16`, `android_in_domain=0`, `android_in_new_helpers=0`, `bad_rng_or_clock=0`, `dot_int=0`, `destructive_mig=0`, `firebase_ads_billing=0`, `db_version=6`, `copyrighted_ip_wave12d=0`.
+  - All `14` frozen Phase 1–4 files, `MainActivity.kt` (`317`), `HabitatNavigationHost.kt` (`1,192`), and `JourneyScreen.kt` (`1,108`) untouched. Remaining Phase 5 waves: **`12E–12H`**.
+
+---
+
+### Appendix Z — Wave 12E Finalized Shop, Forging, Fair-Play Gambling & Wrapped Story UI Contract
+
+- **Pure-Kotlin Motion Specs (`core/ui/`, zero `android.*`, zero unseeded RNG, zero wall-clock calls):**
+  - `core/ui/rpg/ShopForgeMotionSpec.kt` (`456` lines): cross-runtime deterministic FNV-1a 64-bit spark blueprint (`MAX_FORGE_SPARKS = 28`), outcome timelines distinguishing `FORGED_NEW`, `UPGRADED`, `SALVAGED_MAX_TIER`, and `NO_CHANGE`, purchase/equip receipt pop curve (`receiptPopScale`), anvil hammer drop curve, and `effectiveDurationMs(baseMs, reducedMotion)` collapsing cleanly to `0L`.
+  - `core/ui/gambling/GamblingAnimationSpec.kt` (`283` lines): **strict outcome-first** playback visualizer for all `5` canonical modes (`COIN_FLIP`, `DICE_OVER_UNDER`, `HIGH_LOW_CARD`, `LOOT_WHEEL`, `BLACKJACK`). Monotonic cubic-out `uniformSettleProgress` (`1f - (1f - t).pow(3)`, zero overshoot, zero near-miss slow-down tease), `MAX_ROUND_ANIM_MS = 900L`, strict anti-LDW `classifyFeedbackTone(wager, payout)` (`WIN_POSITIVE` strictly `payout > wager`, `PUSH_NEUTRAL` `payout == wager`, `LOSS_MATTE` `payout < wager`), `areControlsLocked(RESOLVING)` rapid-rebet prevention, and dead-center wheel wedge landing derived from `GamblingModeCatalog.lootWheelSectors`.
+  - `core/ui/wrapped/WrappedStoryMotionSpec.kt` (`132` lines): overflow-safe exact integer `Long` `interpolateCountUp(...)`, `14`-page top segmented story progress state machine (`COMPLETED` / `ACTIVE` / `UPCOMING`), `parseIntegerMetricOrNull` explicitly skipping decimal/comma currency strings, cubic-out `revealBarFraction`, and `shareCardAccessibilitySummary` strictly refusing `isSafeToShare == false`.
+- **GPU-Only, Zero-`onDraw`-Allocation Views & Upgraded Screens:**
+  - `feature/rpg/ShopForgeEffects.kt` (`305` lines) + `ShopAndForgeScreen.kt` (`421` lines — `TOWN_SUNLIGHT`): anvil strike canvas + `<= 28` deterministic sparks + `Modifier.habitatHitImpact` + purchase/equip receipt banner (`tnum` delta labels, `LiveRegionMode.Polite`, double-tap busy guard).
+  - `feature/gambling/GamblingMotionViews.kt` (`392` lines) + `GamblingFairPlayScreen.kt` (`377` lines): outcome-first settled visualizer for all `5` modes, calm matte `LOSS_MATTE` card (zero confetti/bounce/flash/LDW), controls disabled while `RESOLVING`, instant snap under `rememberEffectiveReducedMotion()`, zero auto-spin/upsells, unchanged `OPTED_OUT` gate.
+  - `feature/wrapped/WrappedStoryVisuals.kt` (`329` lines) + `WrappedViewerScreen.kt` (`416` lines): `14`-segment top story progress bar, exact-`Long` count-up & reveal bars, and poster-framed `WrappedSharePosterCard` inside `HabitatSheetFrame` featuring an original geometric Habitat emblem and visible `disclaimerNote` gated strictly on `card.isSafeToShare == true`.
+  - `app/HabitatWave12CRoutes.kt` (`324` lines): thin UI-local monotonic settled-outcome event adapters connecting existing `rpgShopCoordinator` and `rpgGamblingCoordinator` return values to Wave 12E visual states without modifying any coordinator.
+- **Verified Baseline & Parked Hooks:**
+  - `compile_applet` green; **`382/382`** unit tests passing (`+15` new Wave 12E tests: `ShopForgeMotionSpecTest` `5`, `GamblingAnimationSpecTest` `5`, `WrappedStoryMotionSpecTest` `5`).
+  - Guardrails: `perms=16`, `android_in_domain=0`, `android_in_new_specs=0`, `dot_int=0`, `destructive_mig=0`, `firebase_ads_billing=0`, `db_version=6`, `float_money_wave12e=0`, `copyrighted_ip_wave12e=0`.
+  - All `14` frozen Phase 1–4 files plus `MainActivity.kt` (`317`), `HabitatNavigationHost.kt` (`1,192`), `JourneyScreen.kt` (`1,108`), `CombatArenaScreen.kt` (`404`), and `SkillTreeScreen.kt` (`555`) remain untouched. All `5` parked hooks (`4` optional Wave 11 `effective*ConfigProvider` lambdas + `SkillTreeContent.onUnlockCanonicalNode`) remain intentionally parked. Remaining Phase 5 waves: **`12F–12H`**.
+
+---
+
+### Appendix AA — Wave 12F Original 4bpp Indexed Pixel-Art Asset & Sprite Pipeline Contract
+
+- **Pure-Kotlin Codec & Autotile Helper (`core/ui/rpg/pixel/PixelSpriteModels.kt`, `315` lines — zero `android.*`):**
+  - **4bpp discipline (`PixelPalette`):** enforces `2..16` ARGB colors per palette and strictly requires `colorsArgb[0] == 0x00000000L` (index `0` transparent).
+  - **ASCII hex-nibble convention (`PixelSpriteCodec.decodeIndexedGrid`):** `'0'`/`'.'` transparent index `0`, `'1'..'9'` and `'A'..'F'`/`'a'..'f'` indexed colors; validates uniform row width, `8..32` dimensions, and palette bounds.
+  - **Mirror & animation helpers:** `flipHorizontal(frame)` serves `LEFT` from `RIGHT` without duplicating grid data (strict involution); `resolveFrameIndex(count, durationMs, elapsedMs, reducedMotion)` deterministically wraps and strictly freezes on frame `0` when `reducedMotion == true`.
+  - **Integer scaling (`PixelScaleMath`):** `computeIntegerScale` and `computeScaledBoundsPx` always return `>= 1` exact integer multiples (zero fractional mixels across phone `1080×2340` and tablet `2560×1600` viewports).
+  - **4-bit cardinal wall autotiler (`DungeonWallAutotile`):** `NORTH=1`, `EAST=2`, `SOUTH=4`, `WEST=8` (`0..15`) mapping cleanly to `(variantSpriteId, flipX, rotationQuarterTurns)` using existing atlas tile IDs (`TILE_WALL_SOLID`, `TILE_WALL_FACE`, `TILE_WALL_TOP_EDGE`, `TILE_WALL_CORNER`, `TILE_STONE_BRICK_FRAME`), plus `computeBrickFrameBitmask(x, y, cols, rows)` returning `-1` for interior cells.
+- **9 Original 4bpp Palettes (`HabitatPixelPalettes.kt`, `168` lines):**
+  - Harmonized with `TownSunlightHex` and `TorchstoneCavernHex`: `CAVERN_STONE` (`10`), `TORCH_EMBER` (`9`), `TOWN_TIMBER` (`10`), `HERO_EXPLORER` (`10`), `EMISSIVE_ARCANE` (`9`), `EMISSIVE_FROST` (`9`), `EMISSIVE_VERDANT` (`9`), `GOLD_AND_RELIC` (`10`), `SLATE_SILHOUETTE` (`9`).
+- **36 Original `16×16` Sprites / 48 Frames (`HabitatPixelSpriteTiles.kt` `902`, `HabitatPixelSpriteAtlas.kt` `552`):**
+  - **Hero (`3` sprites × `3` frames = `9` frames):** `HERO_DOWN`, `HERO_UP`, `HERO_RIGHT` (`LEFT` via `flipHorizontal`).
+  - **Dungeon Tiles & Frame (`12` sprites × `1` frame = `12` frames):** `TILE_FLOOR_PLAIN`, `TILE_FLOOR_CRACKED`, `TILE_FLOOR_MOSS`, `TILE_WALL_SOLID`, `TILE_WALL_FACE`, `TILE_WALL_TOP_EDGE`, `TILE_WALL_CORNER`, `TILE_STONE_BRICK_FRAME`, `TILE_DOOR_CLOSED`, `TILE_DOOR_OPEN`, `TILE_STAIRS_DOWN`, `TILE_FOG_SHROUD`.
+  - **Props (`9` sprites, `12` frames):** `PROP_TORCH` (`2`), `PROP_CHEST_CLOSED`, `PROP_CHEST_OPEN`, `PROP_SHRINE` (`2`), `PROP_TRAP_IDLE`, `PROP_TRAP_ARMED`, `PROP_ANVIL` (`2`), `PROP_SHOP_COUNTER`, `PROP_LANTERN`.
+  - **Entities & Items (`12` sprites, `15` frames):** `TOKEN_ENEMY_STRIKER` (`2`), `TOKEN_ENEMY_CASTER` (`2`), `TOKEN_ENEMY_GUARD`, `TOKEN_BOSS_SIGIL` (`2`), `ICON_POTION`, `ICON_BLADE`, `ICON_SHIELD`, `ICON_TOME`, `ICON_COIN`, `ICON_RELIC`, `ICON_KEY`, `ICON_SKULL`.
+  - **Canonical Domain Enum Mappings:** `DungeonNodeType` (`8`), `EnemyKind` (`4`), `BossTier` (`4` + palette), `ShopItemKind` (`6`), `RelicSlotCategory` (`3`). `validateAtlas()` passes with `0` errors.
+- **LRU Nearest-Neighbor Renderer (`feature/rpg/pixel/`):**
+  - `PixelSpriteCache.kt` (`140` lines): thread-safe bounded `LinkedHashMap` LRU cache (`MAX_CACHED_BITMAPS = 128`), rasterizing `(spriteId, frameIndex, paletteId, flipX)` strictly once into `ARGB_8888` `ImageBitmap` (zero allocations on cache hit).
+  - `PixelSpriteComposables.kt` (`257` lines): `PixelSpriteImage` enforcing `FilterQuality.None` + integer-snapped `dstSize`/`dstOffset` + explicit `contentDescription` semantics; `AnimatedPixelSprite` freezing cleanly on frame `0` under `rememberEffectiveReducedMotion()` or `playing == false`; preview-ready `PixelSpriteAtlasPreview` (not wired into `HabitatNavigationHost.kt`).
+- **Verified Baseline:**
+  - `compile_applet` green; **`395/395`** unit tests passing across **`91`** XML suites (`+13` new Wave 12F tests: `PixelSpriteCodecTest` `8`, `HabitatPixelSpriteAtlasTest` `5`).
+  - Guardrails: `perms=16`, `db_version=6`, `android_in_domain=0`, `android_in_pixel_pure=0`, `bad_rng_or_clock_pixel=0`, `dot_int=0`, `destructive_mig=0`, `firebase_ads_billing=0`, `copyrighted_ip_wave12f=0`, `FilterQuality.None` enforced on every `drawImage`.
+  - All `14` frozen Phase 1–4 files and all `9` untouched UI/shell files (`MainActivity.kt` `317`, `HabitatNavigationHost.kt` `1,192`, `HabitatWave12CRoutes.kt` `324`, `JourneyScreen.kt` `1,108`, `CombatArenaScreen.kt` `404`, `SkillTreeScreen.kt` `555`, `ShopAndForgeScreen.kt` `421`, `GamblingFairPlayScreen.kt` `377`, `WrappedViewerScreen.kt` `416`) remain untouched. Remaining Phase 5 waves: **`12G–12H`**.
+
+---
+
+### Appendix AB — Wave 12G Pixel Dungeon Canvas, Stone-Brick Frame, Room Wipe & Zoom-Out Floor Map Contract
+
+- **Pure-Kotlin Specs (`core/ui/rpg/pixel/` — zero `android.*`, zero unseeded RNG/clock):**
+  - `PixelDungeonRoomLayout.kt` (`345` lines): FNV-1a 64-bit deterministic `11×9` odd-dimension room generator built strictly on Wave 12F's `HabitatPixelSpriteAtlas` and `DungeonWallAutotile`. Handles intact stone-brick perimeter, cardinal open/closed door sockets (`TILE_DOOR_OPEN` / `TILE_DOOR_CLOSED`), flanking animated torches, all `8` canonical `DungeonNodeType` props/tokens (active vs. cleared swaps), hero facing (`LEFT` mirrored via `HERO_RIGHT` + `flipX`), TalkBack `accessibilitySummary`, and `validateRoomLayout(...)`.
+  - `PixelRoomTransitionSpec.kt` (`126` lines): blocky integer-cell room wipe capped at `MAX_WIPE_DURATION_MS = 450L` (`DEFAULT_WIPE_DURATION_MS = 380L`), `CHECKER_BAND` & `HORIZONTAL_SHUTTER` patterns, `COVERING -> midpoint -> REVEALING -> IDLE`, `shouldSwapRoomContent(...)`, `100%` midpoint coverage at `progress == 0.5f`, and immediate `IDLE` / empty collapse under `reducedMotion`.
+  - `DungeonZoomMapSpec.kt` (`124` lines): `ROOM_VIEW <-> FLOOR_MAP_OVERVIEW` mode state (`MAX_ZOOM_TRANSITION_MS = 320L`, `0L` reduced motion), `clampTransform` (`0.85f..2.40f`), strict fog-of-war `resolveNodeVisibility(...)` (`CURRENT`, `VISITED`, `REACHABLE`, `LOCKED_VISIBLE`, `FOG_SHROUDED`), `>= 48.dp`-safe `findDungeonNodeAt(...)`, and `toCanonicalNodeType(legacy)` bridge across all `7` legacy Slice 5C node types.
+- **Nearest-Neighbor Zero-`onDraw`-Allocation Views (`feature/rpg/pixel/` & `feature/rpg/`):**
+  - `PixelDungeonRoomCanvas.kt` (`372` lines): integer-scaled `FilterQuality.None` rendering from `PixelSpriteCache.shared`, integer-pivot `90°` autotile rotation, precomputed radial torch-glow `Brush`es, crisp pixel contact shadows, optional interactive door taps, TalkBack semantics, and frame-`0` reduced-motion freeze.
+  - `PixelRoomWipeOverlay.kt` (`71` lines): integer-snapped solid grid-block wipe overlay with zero blur and zero `onDraw` allocations; renders nothing when `reducedMotion == true` or `progress` outside `(0f, 1f)`.
+  - `PixelFloorMapCanvas.kt` (`418` lines): zoomable/pannable floor map (`detectTransformGestures` + double-tap reset), strict `TILE_FOG_SHROUD` masking on deep rooms (no spoiler icons or accents), stepped corridors muted/hidden in fog, `FilterQuality.None` node sprites, `>= 48.dp` hit testing, and zero `onDraw` allocations.
+  - `DungeonMapCanvas.kt` (`395` lines, down from `549`): upgraded in place while preserving exact public signatures of both `DungeonMapCanvas` and `DungeonMiniPathBar` so `JourneyScreen.kt` (`1,108`) and `TodayScreen.kt` require zero edits. Provides `>= 48.dp` `Room View` / `Floor Map` toggle + `Reset` controls, midpoint-swapping wipe on `run.currentNodeId` changes, and smooth `ROOM_VIEW <-> FLOOR_MAP_OVERVIEW` switching (`0 ms` snap under reduced motion).
+- **Verified Baseline:**
+  - `compile_applet` green; **`408/408`** unit tests passing across **`94`** XML suites (`+13` new Wave 12G tests: `PixelDungeonRoomLayoutTest` `4`, `PixelRoomTransitionSpecTest` `4`, `DungeonZoomMapSpecTest` `5`).
+  - Guardrails: `perms=16`, `db_version=6`, `android_imports_in_domain=0`, `android_in_pixel_pure=0`, `banned_rng_clock_pixel_pure=0`, `dot_int=0`, `destructive_mig=0`, `firebase_ads_billing=0`, `copyrighted_ip=0`, `FilterQuality.None` enforced on every `drawImage` (`6/6`).
+  - All `14` frozen Phase 1–4 files and all `9` untouched UI/shell files (`13,591` total lines) remain untouched. Remaining Phase 5 wave: **`12H`**.
 
 
 

@@ -66,12 +66,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.habitat.companion.v3.R
 import com.habitat.companion.v3.core.data.backup.HabitatBackupDto
-import com.habitat.companion.v3.core.design.components.HabitatFloatingPillNavBar
+import com.habitat.companion.v3.core.design.components.HabitatAdaptiveScaffold
+import com.habitat.companion.v3.core.design.components.HabitatFloatingNavBar
+import com.habitat.companion.v3.core.design.components.HabitatFloatingTabItem
 import com.habitat.companion.v3.core.design.components.HabitatNavItemSpec
-import com.habitat.companion.v3.core.design.components.HabitatShortNavigationBar
 import com.habitat.companion.v3.core.design.components.HabitatWideNavigationRail
-import com.habitat.companion.v3.core.design.theme.HabitatMotion
+import com.habitat.companion.v3.core.design.theme.HabitatMotionPhysics
 import com.habitat.companion.v3.core.design.theme.LocalHabitatStyleTokens
+import com.habitat.companion.v3.core.design.theme.rememberEffectiveReducedMotion
+import com.habitat.companion.v3.core.ui.shell.HabitatShellNavMapper
 import com.habitat.companion.v3.core.domain.bus.HabitatEvent
 import com.habitat.companion.v3.core.domain.finance.ParsedTransaction
 import com.habitat.companion.v3.core.domain.model.IntegrationId
@@ -99,6 +102,7 @@ import com.habitat.companion.v3.feature.budget.HubScreen
 import com.habitat.companion.v3.feature.hub.SpokeSetupWizardSheet
 import com.habitat.companion.v3.feature.hub.SynergyOverviewScreen
 import com.habitat.companion.v3.feature.pulse.PulseScreen
+import com.habitat.companion.v3.core.ui.rpg.RpgMoodAndScreenMapper
 import com.habitat.companion.v3.feature.rpg.JourneyScreen
 import com.habitat.companion.v3.feature.rpg.JourneyTab
 import com.habitat.companion.v3.feature.tasks.TasksScreen
@@ -195,10 +199,14 @@ fun HabitatNavigationHost(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
-    val reducedMotion = HabitatMotion.isReducedMotion()
+    val reducedMotion = rememberEffectiveReducedMotion()
     val styleTokens = LocalHabitatStyleTokens.current
     val repository = container.habitatRepository
     val eventBus = container.eventBus
+    val onboardingState by container.onboardingCoordinator.state.collectAsStateWithLifecycle()
+    val synergySnapshot by container.habitatSynergyCoordinator.snapshot.collectAsStateWithLifecycle()
+    val gamblingSnapshot by container.rpgGamblingCoordinator.snapshot.collectAsStateWithLifecycle()
+    val rpgCoreSnapshot by container.rpgCoreCoordinator.snapshot.collectAsStateWithLifecycle()
 
     val visibleDestinations = remember(uiConfig.navDestinations, enabledSpokes) {
         NavigationFilterResolver.resolveVisibleDestinations(
@@ -215,6 +223,11 @@ fun HabitatNavigationHost(
     }
     var showBossesOverlay by rememberSaveable { mutableStateOf(false) }
     var showSynergyOverlay by rememberSaveable { mutableStateOf(false) }
+    var showShopForgeOverlay by rememberSaveable { mutableStateOf(false) }
+    var showCombatArenaOverlay by rememberSaveable { mutableStateOf(false) }
+    var showWrappedOverlay by rememberSaveable { mutableStateOf(false) }
+    var showGamblingOverlay by rememberSaveable { mutableStateOf(false) }
+    var showSynergyDiscoveryOverlay by rememberSaveable { mutableStateOf(false) }
     var initialJourneyTab by remember { mutableStateOf<JourneyTab?>(null) }
     var synergyWizardSpoke by remember { mutableStateOf<IntegrationId?>(null) }
     var selectedBossId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -504,10 +517,54 @@ fun HabitatNavigationHost(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isWideScreen = maxWidth >= 600.dp
-        val effectiveChrome = styleTokens.navChromeStyle
-        val useWideRail = isWideScreen && effectiveChrome == NavChromeStyle.TABLET_RAIL_AUTO
-        val useFloatingPill = !useWideRail && effectiveChrome != NavChromeStyle.DOCKED_BAR
+        val navDecision = remember(
+            visibleDestinations,
+            onboardingState.enabledModules,
+            gamblingSnapshot.gamblingEnabled,
+            showSynergyOverlay,
+            showBossesOverlay,
+            showShopForgeOverlay,
+            showCombatArenaOverlay,
+            showWrappedOverlay,
+            showGamblingOverlay,
+            showSynergyDiscoveryOverlay,
+            currentDest,
+            maxWidth
+        ) {
+            val routeKey = when {
+                showSynergyOverlay -> "SYNERGY_OVERLAY"
+                showSynergyDiscoveryOverlay -> "SYNERGY_DISCOVERY_OVERLAY"
+                showShopForgeOverlay -> "SHOP_FORGE_OVERLAY"
+                showCombatArenaOverlay -> "COMBAT_ARENA_OVERLAY"
+                showWrappedOverlay -> "WRAPPED_OVERLAY"
+                showGamblingOverlay -> "GAMBLING_OVERLAY"
+                showBossesOverlay -> "BOSSES_OVERLAY"
+                else -> currentDest.name
+            }
+            HabitatShellNavMapper.resolveShellNav(
+                configured = visibleDestinations,
+                enabledModules = onboardingState.enabledModules,
+                gamblingEnabled = gamblingSnapshot.gamblingEnabled,
+                currentRouteKey = routeKey,
+                widthDp = maxWidth.value.toInt(),
+                activeDeepFocusSession = RpgMoodAndScreenMapper.shouldAutoHideChrome(routeKey)
+            )
+        }
+        val compactNavItems = remember(navDecision.visibleTopLevelIds, navItems) {
+            val byId = navItems.associateBy { it.id }
+            navDecision.visibleTopLevelIds.mapNotNull { byId[it.name] }
+        }
+        val floatingTabItems = remember(compactNavItems) {
+            compactNavItems.map { item ->
+                HabitatFloatingTabItem(
+                    id = item.id,
+                    label = item.label,
+                    selectedIcon = item.selectedIcon,
+                    unselectedIcon = item.unselectedIcon,
+                    testTag = item.testTag
+                )
+            }
+        }
 
         val triggerSpokePermissionOrAction: (IntegrationId) -> Unit = { id ->
             when (id) {
@@ -532,6 +589,11 @@ fun HabitatNavigationHost(
 
         val activeRouteKey = when {
             showSynergyOverlay -> "SYNERGY_OVERLAY"
+            showSynergyDiscoveryOverlay -> "SYNERGY_DISCOVERY_OVERLAY"
+            showShopForgeOverlay -> "SHOP_FORGE_OVERLAY"
+            showCombatArenaOverlay -> "COMBAT_ARENA_OVERLAY"
+            showWrappedOverlay -> "WRAPPED_OVERLAY"
+            showGamblingOverlay -> "GAMBLING_OVERLAY"
             showBossesOverlay -> "BOSSES_OVERLAY"
             else -> currentDest.name
         }
@@ -547,8 +609,11 @@ fun HabitatNavigationHost(
                         if (reducedMotion || styleTokens.simpleMode || styleTokens.motionScale <= 0.01f) {
                             fadeIn(tween(0)) togetherWith fadeOut(tween(0))
                         } else {
-                            (fadeIn(tween(180)) + slideInHorizontally { it / 16 }) togetherWith
-                                (fadeOut(tween(120)) + slideOutHorizontally { -it / 20 })
+                            (fadeIn(tween(180)) + slideInHorizontally {
+                                (it * HabitatMotionPhysics.SWIPE_BACK_PARALLAX_FRACTION * 0.25f).toInt()
+                            }) togetherWith (fadeOut(tween(120)) + slideOutHorizontally {
+                                (-it * HabitatMotionPhysics.SWIPE_BACK_PARALLAX_FRACTION).toInt()
+                            })
                         }
                     },
                     label = "route_transition",
@@ -562,6 +627,43 @@ fun HabitatNavigationHost(
                             onOpenWizard = { spokeId -> synergyWizardSpoke = spokeId },
                             onInstallLinkFailed = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
                             onBack = { showSynergyOverlay = false }
+                        )
+
+                        "SYNERGY_DISCOVERY_OVERLAY" -> SynergyDiscoveryRoute(
+                            container = container,
+                            scope = scope,
+                            snackbarHostState = snackbarHostState,
+                            onBack = { showSynergyDiscoveryOverlay = false }
+                        )
+
+                        "SHOP_FORGE_OVERLAY" -> ShopAndForgeRoute(
+                            container = container,
+                            rpgEngineEnabled = isRpgEngineEnabled(onboardingState.enabledModules),
+                            scope = scope,
+                            snackbarHostState = snackbarHostState,
+                            onBack = { showShopForgeOverlay = false }
+                        )
+
+                        "COMBAT_ARENA_OVERLAY" -> CombatArenaRoute(
+                            container = container,
+                            rpgEngineEnabled = isRpgEngineEnabled(onboardingState.enabledModules),
+                            scope = scope,
+                            snackbarHostState = snackbarHostState,
+                            onBack = { showCombatArenaOverlay = false }
+                        )
+
+                        "WRAPPED_OVERLAY" -> WrappedViewerRoute(
+                            container = container,
+                            scope = scope,
+                            snackbarHostState = snackbarHostState,
+                            onBack = { showWrappedOverlay = false }
+                        )
+
+                        "GAMBLING_OVERLAY" -> GamblingFairPlayRoute(
+                            container = container,
+                            scope = scope,
+                            snackbarHostState = snackbarHostState,
+                            onBack = { showGamblingOverlay = false }
                         )
 
                         "BOSSES_OVERLAY", UiDestinationId.JOURNEY.name -> {
@@ -690,7 +792,14 @@ fun HabitatNavigationHost(
                                     }
                                 },
                                 onDismissUnlockedThemeBanner = { shellState.newlyUnlockedThemeId = null },
-                                initialTab = initialJourneyTab
+                                initialTab = initialJourneyTab,
+                                rpgEngineEnabled = isRpgEngineEnabled(onboardingState.enabledModules),
+                                rpgCoreSnapshot = rpgCoreSnapshot,
+                                synergyBuffs = synergySnapshot.activeBuffs,
+                                onOpenShopForge = { showShopForgeOverlay = true },
+                                onOpenCombatArena = { showCombatArenaOverlay = true },
+                                onOpenWrapped = { showWrappedOverlay = true },
+                                onOpenSynergyBoard = { showSynergyDiscoveryOverlay = true }
                             )
                         }
 
@@ -826,6 +935,15 @@ fun HabitatNavigationHost(
                             dungeonLayerCount = DungeonMapGenerator.LAYER_COUNT,
                             dungeonStepsReady = activeRun?.availableSteps ?: 0,
                             curboxFocusActive = curboxFocusActive,
+                            examLockdownRecommended = synergySnapshot.activeBuffs.examLockdownRecommended,
+                            examWindowLabel = synergySnapshot.activeBuffs.examWindowLabel,
+                            reviewShieldActive = synergySnapshot.activeBuffs.reviewShieldActive,
+                            stagedVoiceDraftCount = synergySnapshot.stagedVoiceCandidates.size,
+                            warRoomSplitActive = synergySnapshot.activeBuffs.warRoomSplitActive,
+                            onOpenAnki = {
+                                if (UiDestinationId.ANKI in visibleDestinations) currentDest = UiDestinationId.ANKI
+                                else currentDest = UiDestinationId.HUB
+                            },
                             onOpenBosses = {
                                 if (UiDestinationId.JOURNEY in visibleDestinations) {
                                     currentDest = UiDestinationId.JOURNEY
@@ -997,6 +1115,11 @@ fun HabitatNavigationHost(
 
         val onSelectNav: (String) -> Unit = { id ->
             showSynergyOverlay = false
+            showSynergyDiscoveryOverlay = false
+            showShopForgeOverlay = false
+            showCombatArenaOverlay = false
+            showWrappedOverlay = false
+            showGamblingOverlay = false
             showBossesOverlay = false
             initialJourneyTab = null
             currentDest = UiDestinationId.valueOf(id)
@@ -1034,56 +1157,33 @@ fun HabitatNavigationHost(
             )
         }
 
-        if (useWideRail) {
-            Scaffold(
-                containerColor = Color.Transparent,
-                contentWindowInsets = WindowInsets.safeDrawing,
-                snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
-            ) { innerPadding ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                ) {
+        HabitatAdaptiveScaffold(
+            containerColor = Color.Transparent,
+            navigationRail = {
+                if (navDecision.shouldShowNavBar) {
                     HabitatWideNavigationRail(
-                        items = navItems,
+                        items = compactNavItems,
                         selectedId = currentDest.name,
                         labelMode = styleTokens.navLabelMode,
                         onSelect = onSelectNav
                     )
-                    mainContent(Modifier.weight(1f))
                 }
-            }
-        } else if (useFloatingPill) {
-            Scaffold(
-                containerColor = Color.Transparent,
-                contentWindowInsets = WindowInsets.safeDrawing,
-                snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
-            ) { innerPadding ->
-                Box(modifier = Modifier.fillMaxSize()) {
-                    mainContent(Modifier.padding(innerPadding))
-                    HabitatFloatingPillNavBar(
-                        items = navItems,
+            },
+            floatingBar = {
+                if (floatingTabItems.size in 3..5) {
+                    HabitatFloatingNavBar(
+                        items = floatingTabItems,
                         selectedId = currentDest.name,
-                        labelMode = styleTokens.navLabelMode,
                         onSelect = onSelectNav,
-                        modifier = Modifier.align(Alignment.BottomCenter)
+                        visible = navDecision.shouldShowNavBar
                     )
                 }
             }
-        } else {
+        ) { _ ->
             Scaffold(
                 containerColor = Color.Transparent,
-                contentWindowInsets = WindowInsets.safeDrawing,
-                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                bottomBar = {
-                    HabitatShortNavigationBar(
-                        items = navItems,
-                        selectedId = currentDest.name,
-                        labelMode = styleTokens.navLabelMode,
-                        onSelect = onSelectNav
-                    )
-                }
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
             ) { innerPadding ->
                 mainContent(Modifier.padding(innerPadding))
             }

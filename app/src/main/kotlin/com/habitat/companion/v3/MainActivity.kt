@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,6 +28,7 @@ import com.habitat.companion.v3.app.HabitatNavigationHost
 import com.habitat.companion.v3.app.HabitatShellState
 import com.habitat.companion.v3.core.design.components.HabitatLiquidBackground
 import com.habitat.companion.v3.core.design.theme.HabitatTheme
+import com.habitat.companion.v3.core.design.theme.LocalReducedMotion
 import com.habitat.companion.v3.core.design.theme.resolveIsDark
 import com.habitat.companion.v3.core.domain.ai.TaskRewardEngine
 import com.habitat.companion.v3.core.domain.ui.HabitatUiConfig
@@ -258,9 +260,12 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            HabitatTheme(uiConfig = uiConfig) {
-                HabitatLiquidBackground {
-                    HabitatNavigationHost(
+            CompositionLocalProvider(
+                LocalReducedMotion provides (uiConfig.simpleMode || uiConfig.motionScale <= 0.01f)
+            ) {
+                HabitatTheme(uiConfig = uiConfig) {
+                    HabitatLiquidBackground {
+                        HabitatNavigationHost(
                         container = container,
                         shellState = shellState,
                         launchers = launchers,
@@ -304,6 +309,7 @@ class MainActivity : ComponentActivity() {
                         onAddSeenPairingNonce = { nonce -> scope.launch { prefs.addSeenPairingNonce(nonce) } },
                         refreshTriggerKey = refreshTriggerKey
                     )
+                    }
                 }
             }
         }

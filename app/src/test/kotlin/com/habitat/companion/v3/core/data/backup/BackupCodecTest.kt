@@ -501,4 +501,56 @@ class BackupCodecTest {
         assertTrue(restored.isSuccess)
         assertEquals(dto, restored.getOrThrow().rpgWrappedState)
     }
+
+    @Test
+    fun exportThenImport_wave11SynergyStateRoundTripsAndStripsSynthetic() {
+        val ts = 1_767_004_200_000L
+        val realActivation = com.habitat.companion.v3.core.domain.synergy.SynergyActivationRecord(
+            refKey = "synergy:ANKI_REVIEW_SHIELD_AND_RECALL_CHAIN:2026-12-25:s3_sh1",
+            synergyId = com.habitat.companion.v3.core.domain.synergy.SynergyId.ANKI_REVIEW_SHIELD_AND_RECALL_CHAIN,
+            epochMs = ts,
+            localDateIso = "2026-12-25",
+            summarySanitized = "Recall chain active.",
+            xpDeltaAwarded = 12,
+            goldDeltaAwarded = 5,
+            isSyntheticDev = false
+        )
+        val synthActivation = realActivation.copy(refKey = "synergy:DEV:1", isSyntheticDev = true)
+        val dto = SynergyBackupDto.fromState(
+            discoveredEntries = mapOf(
+                com.habitat.companion.v3.core.domain.synergy.SynergyId.ANKI_REVIEW_SHIELD_AND_RECALL_CHAIN to
+                    com.habitat.companion.v3.core.domain.synergy.SynergyDiscoveryEntry(
+                        synergyId = com.habitat.companion.v3.core.domain.synergy.SynergyId.ANKI_REVIEW_SHIELD_AND_RECALL_CHAIN,
+                        discoveredAtEpochMs = ts,
+                        activationCount = 1,
+                        lastActivatedEpochMs = ts
+                    )
+            ),
+            recentActivations = listOf(realActivation, synthActivation),
+            seenSynergyRefs = setOf(realActivation.refKey),
+            stagedVoiceCandidates = listOf(
+                com.habitat.companion.v3.core.domain.synergy.VoiceProofDraftCandidate(
+                    candidateId = "vdraft_abc",
+                    sanitizedTitle = "Review chapter 4",
+                    capturedAtEpochMs = ts,
+                    autoApproved = false
+                )
+            ),
+            lastDiffKey = "deadbeef",
+            lastEvaluatedEpochMs = ts
+        )
+        val original = sampleBackup().copy(synergyState = dto)
+        val encoded = BackupCodec.exportToJson(original)
+        val restored = BackupCodec.importFromJson(encoded)
+        assertTrue(restored.isSuccess)
+        val restoredSyn = restored.getOrThrow().synergyState!!
+        assertEquals(1, restoredSyn.recentActivations.size)
+        assertEquals(realActivation.refKey, restoredSyn.recentActivations.single().refKey)
+        assertEquals(false, restoredSyn.stagedVoiceCandidates.single().autoApproved)
+
+        // Legacy v1 JSON without synergyState decodes cleanly with null default
+        val legacy = BackupCodec.importFromJson(BackupCodec.exportToJson(sampleBackup()))
+        assertTrue(legacy.isSuccess)
+        assertEquals(null, legacy.getOrThrow().synergyState)
+    }
 }
