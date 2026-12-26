@@ -165,14 +165,14 @@ Executed **only after** Waves 1–11 engines and tests are verified:
 | **7** | Phase 2 — Integrations | Health Connect `1.1.0` (`getSdkStatus` fix, foreground-only reads) | `[x]` |
 | **8** | Phase 2 — Integrations | openGym (Play Store/GitHub parity + SAF folder + HC bridge) | `[x]` |
 | **9** | Phase 2 — Integrations | Egypt Finance Engine (EN/AR minor-unit parser, BiDi fix, `exported="true"` listener, `±5m` dedup & Cinema hook) | `[x]` |
-| **10A** | Phase 3 — RPG Engines | Shared RPG Core & Economy Spine (zero UI yet) | `[ ]` |
-| **10B** | Phase 3 — RPG Engines | 52-Boss / Acts / Mega Boss / JSON Story Pack Importer | `[ ]` |
-| **10C** | Phase 3 — RPG Engines | Procedural Dungeon Graph & Movement (synced tasks, zoom-out path log) | `[ ]` |
-| **10D** | Phase 3 — RPG Engines | Dungeon Combat, Critters & 2-Day Permadeath | `[ ]` |
-| **10E** | Phase 3 — RPG Engines | 5-Branch Skill Tree DAG | `[ ]` |
-| **10F** | Phase 3 — RPG Engines | Shop, Relic Shards & Forging | `[ ]` |
-| **10G** | Phase 3 — RPG Engines | Isolated Virtual Gambling (all 5 modes; Bum Time when RPG OFF, Gold + Bum Time when RPG ON) | `[ ]` |
-| **10H** | Phase 3 — RPG Engines | Weekly 7-stat + Yearly 14-page Wrapped Engine | `[ ]` |
+| **10A** | Phase 3 — RPG Engines | Shared RPG Core & Economy Spine (zero UI yet) | `[x]` |
+| **10B** | Phase 3 — RPG Engines | 52-Boss / Acts / Mega Boss / JSON Story Pack Importer | `[x]` |
+| **10C** | Phase 3 — RPG Engines | Procedural Dungeon Graph & Movement (synced tasks, zoom-out path log) | `[x]` |
+| **10D** | Phase 3 — RPG Engines | Dungeon Combat, Critters & 2-Day Permadeath | `[x]` |
+| **10E** | Phase 3 — RPG Engines | 5-Branch Skill Tree DAG | `[x]` |
+| **10F** | Phase 3 — RPG Engines | Shop, Relic Shards & Forging | `[x]` |
+| **10G** | Phase 3 — RPG Engines | Isolated Virtual Gambling (all 5 modes; Bum Time when RPG OFF, Gold + Bum Time when RPG ON) | `[x]` |
+| **10H** | Phase 3 — RPG Engines | Weekly 7-stat + Yearly 14-page Wrapped Engine | `[x]` |
 | **11** | Phase 4 — Glue | All 7 Cross-Integration Synergies + Live `ON_RESUME` Setup Builder State (only Curbox + AI Proof default ON) + `habitatv3://pair` QR sync extension | `[ ]` |
 | **12A** | Phase 5 — UI & Craft | Design System, Pure AMOLED / Warm Paper, V2 Theme Editor, Chrome, Flexible 3–8+ Tab Bar & Double-Tap Search Bubble | `[ ]` |
 | **12B** | Phase 5 — UI & Craft | Morphing Animated Tab Icons, Selectable Celebration Overlay, Wiggly Downloading Bar, 20s Friction Gate, Quote Studio & `?` Hints | `[ ]` |
@@ -476,6 +476,198 @@ All findings below were verified directly against files on disk during Wave 0 (`
   - Isolated **`habitat_finance`** DataStore keeps `HabitatDatabase` frozen at **`version = 6`** (`6.json` untouched), storing config, bounded `500`-tx sanitized ledger, bounded `500`-key fingerprint ring, and cursors while preserving Wave 1A `FinanceSmsScanResult` and Room ledger compatibility.
   - Thin `FinanceAlertsSyncCoordinator` isolates ingestion, dedup, `AutoPassWindow` linking, and Dev Lab simulations from `HabitatSpokeCoordinator` (`601`) and `HabitatDevLabController` (`675`).
   - Test baseline: **`222/222`** unit tests passing (Phase 2 Integrations **Waves 2–9** complete).
+
+---
+
+## Appendix M — Wave 10A Finalized Shared RPG Core & Economy Contract
+
+- **Engine-First & Untouched UI Boundary:** Zero edits to `feature/rpg/*` Compose screens (`JourneyScreen.kt`, `DungeonMapCanvas.kt`, `SkillTreeScreen.kt`), zero new UI chrome/animations/themes, and zero edits to any Phase 2 spoke or protected files.
+- **Opt-In Gate & Fair-Play Guarantees (`HabitatModuleId.RPG_ENGINE`):**
+  - Defaults to **`false`** (Wave 1C). While disabled, `RpgCoreCoordinator` strictly no-ops on incoming `HabitatEvent`s and Gold exchanges (zero silent XP/Gold accumulation, zero Time Bank side effects, zero emitted RPG events).
+  - Virtual-only earned stats (XP, Gold, HP, Mana): zero IAP, zero ads, zero real-money conversions, zero automatic Time Bank inflation.
+  - **ZERO new manifest permissions** (stays at **`16`**); zero Firebase, telemetry, or analytics.
+- **Pure-Kotlin Domain (`core/domain/rpg/RpgCoreModels.kt`, `RpgCoreEngine.kt`):**
+  - Strictly monotonic quadratic leveling curve: `xpForNextLevel(level) = 100 + (level - 1) * 50 + (level - 1)^2 * 10` (`1→2: 100`, `2→3: 160`, `3→4: 240`, `4→5: 340`).
+  - Scaling max pools: `maxHpForLevel(level) = 100 + (level - 1) * 10`, `maxManaForLevel(level) = 50 + (level - 1) * 5`. Level-ups expand and heal by the exact gained pool delta before applying any HP/Mana delta on the same entry.
+  - `RpgRewardConfig` defaults: Task `20 XP / 10 G`, Daily Habit `15 XP / 8 G`, High-Leverage Goal `35 XP / 18 G`, Focus `15 XP / 8 G`, Study Proof PASS `30 XP / 15 G`, Anki S1 `35 XP / 15 G`, Anki S2 `25 XP / 12 G`, Workout Sync `40 XP / 20 G`, Gym PR `25 XP / 15 G`, Cronometer Target `20 XP / 10 G`, Finance Dividend `30 XP / 15 G`, Friction HP penalty `10 HP`, Emergency Override HP penalty `15 HP`, `goldExchangeCost = 30`, `goldExchangeRewardMinutes = 10`, `allowNegativeGold = false`, multipliers `xpMultiplier = goldMultiplier = penaltyMultiplier = 1.0`.
+  - Append-only fold (`computeSnapshot` / `computeFoldState`) with `RpgSnapshotAnchor` compaction (`compactEntriesIfNeeded`, `maxEntries = 1_000`) preserving exact totals, lifetime Gold earned/spent invariant (`lifetimeGoldEarned - lifetimeGoldSpent == goldBalance` when `!allowNegativeGold`), today counters, and streak continuity across anchor gaps.
+- **Isolated Persistence & Process-Scoped Coordinator (`core/data/rpg/`):**
+  - **`habitat_rpg`** DataStore (`DataStoreRpgPreferencesStore`, pure-Kotlin `kotlinx.serialization.json`, bounded `1_000`-entry ledger + FIFO `1_000`-key `seenReferenceIds` ring) keeps `HabitatDatabase` frozen at **`version = 6`** (`6.json` untouched).
+  - `resetRpgProgress()` wipes ONLY RPG ledger & seen keys inside `habitat_rpg` (never touches Time Bank or any spoke).
+  - `RpgCoreCoordinator` subscribes directly to `HabitatEventBus` (zero extra `HabitatSpokeCoordinator` plumbing): handles `TaskCompleted` (`task:<id>`), `StudyProofEvaluated` (only `approved == true`, using `RpgRewardConfig` rather than placeholder `payoutMinutes`), `AnkiStageCleared` (`anki:<date>:s1|s2`), `WorkoutSynced` (`workout:<sessionId>`), `GymPrLogged` (`gym_pr:<sessionId>`), `CronometerTargetReached` (`cronometer:<date>:<targetKey>`), `FrictionGateBypassed`, and `EmergencyOverrideUsed` (using `FrictionConsequencePolicy.rpgGoldPenaltySuggested`, default `25`).
+  - Emits minimal additive `HabitatEvent.RpgStatsChanged` and `HabitatEvent.RpgLeveledUp` (loop-free; never re-emits source events).
+- **Atomic Gold → Bum Time Exchange:**
+  - Serialized by `Mutex`, validates `RPG_ENGINE` enabled + `requestId` idempotency (`rpg:gold_exchange:<requestId>`) + `TimeBankEngine.exchangeGoldForBumMinutes` (`30 Gold -> +10m`), credits `TimeBankRepository.earn(GOLD_EXCHANGE_EARN, GOLD_EXCHANGE, ...)` FIRST, and commits the `-30 Gold` debit ONLY after Time Bank credits non-zero value (supports debt paydown / piggy routing safely; never debits Gold on rejection).
+- **Backup Compatibility, Dev Lab & Test Baseline:**
+  - Added optional defaulted `rpgCoreState: RpgCoreBackupDto? = null` to `HabitatBackupDto` (`schemaVersion = 1` preserved, poison-key guard intact, `isSyntheticDev` stripped on export).
+  - Added 3 thin 1-line Dev Lab delegations in `HabitatDevLabController` (`706` lines): `simulateRpgXpBurst`, `simulateRpgGoldExchange`, `simulateRpgFrictionPenalty` (isolated strictly in memory) + synthetic RPG cleanup in `resetSyntheticDevData()`.
+  - Wave 10B+ hooks ready: `awardCustom(...)` (`BOSS_DEFEAT_REWARD`, `CHEST_REWARD`, `FINANCE_DIVIDEND_REWARD`), `isDowned`, and `xpMultiplier`/`goldMultiplier`/`penaltyMultiplier`.
+  - Test baseline: **`234/234`** unit tests passing (`+12` new Wave 10A tests).
+
+## Appendix N — Wave 10B Finalized 52-Boss, Acts, Mega-Boss & Story Pack Contract
+
+- **Engine-First & Untouched UI/Core Boundaries:** Zero edits to `feature/rpg/*` Compose screens, `RpgCoreCoordinator.kt` (`592` lines), `HabitatSpokeCoordinator.kt` (`601` lines), any Phase 2 spoke, or protected files (`MainActivity.kt`, `RoomHabitatRepository.kt`, `HabitatNavigationHost.kt`, `TimeBankEngine.kt`, `FrictionGateEngine.kt`). `HabitatDatabase` remains frozen at **`version = 6`** (`6.json` untouched).
+- **Opt-In Gate & Fair-Play Guarantees (`HabitatModuleId.RPG_ENGINE`):**
+  - Strictly gated by `HabitatModuleId.RPG_ENGINE` (`false` by default). While disabled, `RpgBossCoordinator` no-ops on incoming `HabitatEvent`s, Mega-Boss promotion, and missed-habit retaliation (zero silent boss damage, zero Time Bank bounty credits, zero retaliation HP loss).
+  - **ZERO new manifest permissions** (stays at **`16`**); zero Firebase, telemetry, ads, or Play Billing; zero copyrighted boss names.
+- **Original 52-Boss Roster & Acts (`DefaultBossCatalog.kt`):**
+  - *"Chronicles of Quiet Iron"*: **52 unique bosses** organized across **4 Acts × 13 weeks** (`default_act{1..4}_w{01..52}`): *Foundations of Focus*, *Trials of Endurance*, *Crucible of Mastery*, and *Citadel of Discipline*.
+  - Weeks `13`, `26`, `39`, and `52` are `ACT_FINALE_BOSS` encounters with a **`45m`** Time Bank bounty matching Wave 1B `TimeBankConfig.bossDefeatRewardMinutes` verbatim. Weekly bosses grant **`20–35m`** Time Bank bounties escalating per Act.
+  - Sequential advancement through `weekIndex` order; completing all bosses flips `allBossesCompleted = true` and unlocks `startNextPrestigeCycle()` (`+15%` HP scaling per cycle, capped at `10` scaling cycles, `:c<cycle>` bounty ref suffix for `cycle > 0`).
+- **Idempotent Dual Bounties & Mega-Boss Promotion (`BossEngine.kt`, `RpgBossCoordinator.kt`):**
+  - Damage is strictly idempotent by `referenceId` (`seenDamageRefs` bounded FIFO `500`), floors HP at `0`, and flips `defeatedNow = true` strictly once.
+  - Defeating a boss credits **`RpgLedgerEntryType.BOSS_DEFEAT_REWARD`** (`ref = "boss:<bossId>"` / `":c<cycle>"`) via `RpgCoreCoordinator.awardCustom(...)` AND **`TimeBankEntryType.BOSS_DEFEAT_EARN`** (`TimeBankCategory.BOSS`, `ref = "boss_timebank:<bossId>"` / `":c<cycle>"`) via `TimeBankRepository.earn(...)` **strictly once** per boss ID / cycle.
+  - `ExamWindowChanged(active = true, label)` promotes the active boss to `BossTier.MEGA_BOSS` (`1.5×` max HP and rewards, proportional HP % preserved, Time Bank bounty hard-capped at **`90m`**) strictly once without stacking.
+- **Missed-Habit Retaliation & Friction-Gated Boss Deletion:**
+  - `evaluateMissedHabitRetaliation(...)` runs strictly once per local day (`lastRetaliationDateIso`), dealing **`5 HP` per miss** capped at **`25 HP/day`** via `RpgCoreCoordinator.awardCustom(HP_DAMAGE, ...)` with **zero Time Bank penalty**.
+  - Zero silent skip/delete exists: deleting/skipping the active boss routes exclusively through Wave 1B **`FrictionRuleId.DELETE_BOSS`** (`FrictionSeverity.SEVERE`, non-blank `typedQuoteUsed` verifier required).
+- **Validated JSON Story Pack Importer (`BossStoryPackParser.kt`):**
+  - Pure-JVM `kotlinx.serialization.json` (zero `android.*`, zero `org.json`, zero code execution).
+  - Hard rejects empty/malformed JSON, payloads `> 512 KB`, `< 1` or `> 52` bosses, duplicate `bossId`s, out-of-range `weekIndex` (`1..52`) / `actIndex` (`1..4`), and URLs/HTML-script/JS-URI payloads.
+  - Strips BiDi/control chars and angle brackets, caps string lengths, and clamps stats with explicit warnings (`baseMaxHp 50..50_000`, `baseXpReward 10..2_000`, `baseGoldReward 5..1_000`, `baseTimeBankRewardMinutes 0..90`).
+- **Isolated Persistence, Backup, Dev Lab & Test Baseline:**
+  - **`habitat_rpg_boss`** DataStore (`DataStoreBossPreferencesStore`, bounded `100`-entry `recentDamageLog` + `500`-key `seenDamageRefs` ring) + additive optional `rpgBossState: RpgBossBackupDto? = null` (`schemaVersion = 1` preserved, zero poison keys, synthetic state excluded).
+  - Thin 1-line Dev Lab delegations in `HabitatDevLabController` (`745` lines): `simulateBossDamage`, `simulateMegaBossPromotion`, `simulateStoryPackImport`, `simulateMissedHabitRetaliation` + synthetic cleanup in `resetSyntheticDevData()`.
+  - Test baseline: **`248/248`** unit tests passing (`+14` new Wave 10B tests).
+
+## Appendix O — Wave 10C Finalized Procedural Dungeon Graph, Fog-of-War & Movement Contract
+
+- **Package & Untouched Boundaries:** Pure-Kotlin dungeon models/generator/movement reside under **`core/domain/rpg/dungeon/`** (avoiding collision with legacy Slice 5C `DungeonMapModels.kt`). Zero edits to `feature/rpg/*` Compose screens, `RpgCoreCoordinator.kt` (`592`), `RpgBossCoordinator.kt` (`711`), `HabitatSpokeCoordinator.kt` (`601`), any Phase 2 spoke, or protected files (`MainActivity.kt`, `RoomHabitatRepository.kt`, `HabitatNavigationHost.kt`, `TimeBankEngine.kt`, `FrictionGateEngine.kt`). `HabitatDatabase` remains frozen at **`version = 6`** (`6.json` untouched).
+- **8 Node Types & Fog-of-War States (`DungeonModels.kt`):**
+  - `DungeonNodeType`: `START`, `COMBAT`, `CRITTER`, `TREASURE_CHEST`, `SHRINE_REST`, `SHOP`, `TRAP_HAZARD`, `ACT_BOSS_GATE`.
+  - `DungeonFogState`: `HIDDEN`, `REVEALED`, `CURRENT`, `CLEARED`, `SKIPPED` (with `revealFullMapForScout` hook ready for Wave 10E Skill Tree).
+- **Deterministic Layered Forward-DAG Invariants (`DungeonGraphGenerator.kt`):**
+  - Uses explicit seeded `kotlin.random.Random(seed)` with `deriveFloorSeed(actIndex, prestigeCycle, salt)` (zero `Math.random`, zero unseeded `Random`, zero `android.*`, zero `org.json`).
+  - Default `floorTiers = 7` (configurable `5..12`), `2..4` nodes per branch tier, normalized `[0.0, 1.0]` coordinates ready for Wave 12C `DungeonMapCanvas`.
+  - Crossing-free monotone bipartite cover + planar diagonal branches (`out-degree <= 2`), guaranteeing strict tier monotonicity (acyclic DAG), 100% forward & reverse reachability, zero orphans/dead ends, safe tier-1 opener (`COMBAT`/`CRITTER`), pre-boss `SHRINE_REST`/`SHOP`, max 1 `TREASURE_CHEST` per tier, zero consecutive `TRAP_HAZARD` edges, and guaranteed floor diversity (`TREASURE_CHEST`, `SHRINE_REST`, `SHOP`, `CRITTER`). Verified across **50 seeds** in `DungeonGraphGeneratorTest`.
+- **Earned-Action Move Points & Opt-In Gate (`DungeonMovementEngine.kt`, `RpgDungeonCoordinator.kt`):**
+  - Strictly gated by `HabitatModuleId.RPG_ENGINE` (`false` by default). Zero Time Bank side effects and zero pay-to-win.
+  - `starterMovePointsPerAct = 2`, `maxStoredMovePoints = 12`, `moveCostPerStep = 1`.
+  - Idempotent stamina grants (`dungeon_mp:*`): `TaskCompleted +1`, `StudyProofEvaluated(approved=true) +2` (failed `0`), `AnkiStageCleared S1 +2 / S2 +1`, `WorkoutSynced +2`, `GymPrLogged +1`, `CronometerTargetReached +1`.
+  - Mid-Act `BossDefeated` preserves exact floor & player position; a fresh floor generates only when `(currentActIndex, prestigeCycle)` advances.
+- **Room Hooks & `PendingNodeTrigger` Handoff (Waves 10D / 10F):**
+  - Stepping onto `COMBAT`, `CRITTER`, `TREASURE_CHEST`, `SHOP`, `TRAP_HAZARD`, or `ACT_BOSS_GATE` records `PendingNodeTrigger(nodeId, nodeType, rewardSeed, actIndex, prestigeCycle, triggeredAtEpochMs, resolved)` and emits additive `HabitatEvent.DungeonMoved` + `DungeonNodeTriggered`.
+  - Blocking encounter gate prevents walking past unresolved `COMBAT`/`CRITTER`/`ACT_BOSS_GATE` nodes until `resolvePendingRoomHook()` (or Wave 10D combat resolution) runs.
+  - Lightweight Wave 10C handlers: `resolveShrineRest()` (`+25%` `maxHp` via `HP_HEAL`, ref `"shrine:<graphId>:<nodeId>"`) and `resolveTrapHazard()` (non-lethal `-10%` `maxHp` sting leaving `>= 1 HP`, ref `"trap:<graphId>:<nodeId>"`).
+- **Isolated Persistence, Backup, Dev Lab & Test Baseline:**
+  - **`habitat_rpg_dungeon`** DataStore (`DataStoreDungeonPreferencesStore`, bounded `50`-move history, `500`-key seen stamina ring, `100`-key completed floor keys) + additive optional `rpgDungeonState: RpgDungeonBackupDto? = null` (`schemaVersion = 1` preserved, zero poison keys).
+  - Thin 1-line Dev Lab delegations in `HabitatDevLabController` (`778` lines): `simulateDungeonGenerate`, `simulateDungeonGrantMovePoints`, `simulateDungeonStep`, `simulateDungeonResolvePendingRoom` + synthetic cleanup in `resetSyntheticDevData()`.
+  - Manifest `<uses-permission>` count remains **`16`** (0 added); test baseline: **`260/260`** unit tests passing (`+12` new Wave 10C tests).
+
+## Appendix P — Wave 10D Finalized Dungeon Combat, Critters, Shard Hints & 48h Permadeath Contract
+
+- **Package & Untouched Boundaries:** Pure-Kotlin combat, critter, and permadeath modules reside under **`core/domain/rpg/combat/`** (`CombatModels.kt`, `EnemyAndCritterCatalog.kt`, `CombatEngine.kt`, `PermadeathEngine.kt`), avoiding collision with legacy Slice 5C types in `core/domain/rpg/`. Zero edits to `feature/rpg/*` Compose screens, `RpgCoreCoordinator.kt` (`592`), `RpgBossCoordinator.kt` (`711`), `RpgDungeonCoordinator.kt` (`598`), `HabitatSpokeCoordinator.kt` (`601`), any Phase 2 spoke, or protected files (`MainActivity.kt` `311`, `RoomHabitatRepository.kt` `730`, `HabitatNavigationHost.kt` `1092`, `TimeBankEngine.kt` `635`, `FrictionGateEngine.kt` `313`). `HabitatDatabase` remains frozen at **`version = 6`** (`6.json` untouched).
+- **Enemy Roster & Deterministic Turn Actions (`EnemyAndCritterCatalog.kt`, `CombatEngine.kt`):**
+  - `EnemyKind`: `STANDARD_MONSTER` (`12` Act 1–4 templates), `ELITE_MONSTER` (`4`), `CRITTER` (`4`), `ACT_BOSS_GUARDIAN` (`4`), with `+15%` prestige cycle scaling capped at `10` cycles.
+  - `CombatAction`: `ATTACK`, `SKILL_POWER_STRIKE` (`10` Mana, `1.9×`), `SKILL_GUARD_PULSE` (`8` Mana, `0.65×` + `18` shield), `SKILL_MENDING_SPARK` (`12` Mana, `25%` max HP heal), `DEFEND` (`+8` Mana, `0.45×` incoming dmg), `FLEE` (guaranteed at `<= 20%` HP or `turn >= 3`, otherwise `70%`).
+  - Seeded RNG keyed by `rewardSeed + turnNumber * 7919L` (zero `android.*`, zero `Math.random`, zero unseeded `Random`, zero `org.json`, zero wall-clock calls).
+  - Single-owner Time Bank guardrail: `ACT_BOSS_GUARDIAN` encounters award combat XP/Gold and resolve the gate node **only** — `RpgBossCoordinator` remains the sole owner of `TimeBankRepository.earn(BOSS_DEFEAT_EARN)`.
+- **Critter Escape Countdown & Relic-Shard Hint Hook (Ready for Wave 10F):**
+  - `CRITTER` encounters start with `escapeTurnsRemaining = 3`. If un-defeated after the countdown expires, status transitions to `CombatStatus.CRITTER_ESCAPED`, awarding `25%` consolation XP, `0` Gold, and `0` relic shards.
+  - Victories bank `relicShardHint` into `pendingRelicShardsBanked: Int` inside `habitat_rpg_combat` strictly as a handoff counter for **Wave 10F** (no shop inventory, forging recipes, shard spending, or relic equip bonuses yet).
+- **Fair 2-Day (48h) Non-Destructive Permadeath (`PermadeathEngine.kt`):**
+  - Reaching `0 HP` arms `DownedRecoveryStatus.DOWNED_RECOVERY_WINDOW` with a one-time `48h` deadline (`DEFAULT_DOWNED_GRACE_WINDOW_MS = 48h`, never reset on repeated downed events).
+  - Completing **`3`** idempotent real-world recovery actions (`TaskCompleted`, approved `StudyProofEvaluated`, `AnkiStageCleared`, `WorkoutSynced`, `CronometerTargetReached`) revives the hero to **`50%` maxHp** with **zero** floor reset or Gold fee.
+  - If the deadline expires, `evaluatePermadeathDeadline` resets **only the dungeon floor** (`rpgDungeonCoordinator.resetDungeonProgress()`) and applies a capped Gold fee (`25%`, max **`100 Gold`**, clamped `0..goldBalance`, routed through `RpgCoreCoordinator.awardCustom` with `applyMultipliers = false`). Never deletes lifetime XP/Level, defeated bosses, study/task/health/fitness/finance history, or real Time Bank minutes.
+- **Isolated Persistence, Backup, Dev Lab & Test Baseline:**
+  - **`habitat_rpg_combat`** DataStore (`DataStoreCombatPreferencesStore`, bounded `50`-record history, `500`-key seen combat/recovery rings + in-memory synthetic isolation) + additive optional `rpgCombatState: RpgCombatBackupDto? = null` (`schemaVersion = 1` preserved, zero poison keys).
+  - Thin 1-line Dev Lab delegations in `HabitatDevLabController` (`816` lines): `simulateCombatStart`, `simulateCombatTurn`, `simulateDownedRecoveryWindow`, `simulatePermadeathDeadlineCheck` + synthetic cleanup in `resetSyntheticDevData()`.
+  - Manifest `<uses-permission>` count remains **`16`** (0 added); test baseline: **`271/271`** unit tests passing (`+11` new Wave 10D tests).
+
+## Appendix Q — Wave 10E Finalized 5-Branch Skill Tree DAG, Anti-Compound Composer & Respec Contract
+
+- **Package & Untouched Boundaries:** Pure-Kotlin Skill Tree models, 25-node DAG catalog, Kahn cycle validator, and modifier composer reside under **`core/domain/rpg/skills/`** (`SkillTreeModels.kt`, `DefaultSkillTreeCatalog.kt`, `SkillTreeEngine.kt`), avoiding collisions with legacy Slice 5C types in `core/domain/rpg/`. Zero edits to `feature/rpg/*` Compose screens, `RpgCoreCoordinator.kt` (`592`), `RpgBossCoordinator.kt` (`711`), `RpgDungeonCoordinator.kt` (`598`), `RpgCombatCoordinator.kt` (`581`), `HabitatSpokeCoordinator.kt` (`601`), any Phase 2 spoke, or protected files (`MainActivity.kt` `311`, `RoomHabitatRepository.kt` `730`, `HabitatNavigationHost.kt` `1092`, `TimeBankEngine.kt` `635`, `FrictionGateEngine.kt` `313`). `HabitatDatabase` remains frozen at **`version = 6`** (`6.json` untouched).
+- **25-Node 5-Branch DAG Topology (`DefaultSkillTreeCatalog.kt`):**
+  - 5 branches (`FOCUS_STUDY`, `ANKI_RECALL`, `FITNESS_RECOVERY`, `DISCIPLINE_FINANCE`, `DUNGEON_TACTICS`) × 5 nodes each = **`25` nodes** (`6 SP`/branch, `30 SP` total across Levels `2..31`).
+  - Each branch uses a branching diamond shape: Tier 1 root (`1 SP`) → Tier 2 Left & Right forks (`1 SP` each, `ALL`) → Tier 3 bridge (`1 SP`, **`ANY`**) → Tier 4 Diamond Capstone (`2 SP`, **`ALL`** of both Tier 2 forks + Tier 3).
+  - `validateSkillTreeInvariants()` checks exact branch/node counts, unique IDs, valid `[0.0, 1.0]` layout coords, positive costs, **Kahn topological acyclicity**, Tier-1 reachability, and cap sanity.
+- **Skill Point Economy, Anti-Compound Composition & Hard Safety Clamps (`SkillTreeModels.kt`, `SkillTreeEngine.kt`):**
+  - `1 SP` per hero level above `1` (`level 1 -> 0 SP`, `level 5 -> 4 SP`, reserved `bonusSkillPoints = 0` hook for Wave 10F/prestige).
+  - **CRITICAL anti-compound rule:** `RpgSkillModifierSnapshot.applyTo*Config(base)` functions are pure and idempotent — NEVER write multiplied outputs back into another coordinator's persisted base config.
+  - Hard safety clamps: `xpMultiplier <= 1.60`, `goldMultiplier <= 1.60`, `penaltyMultiplier >= 0.50` (virtual RPG penalties only — zero Friction Gate/Curbox/Time Bank bypass!), `bossDamageMultiplier <= 1.80`, `attackMultiplier <= 1.75`, `defenseMultiplier <= 1.75`, `critChance <= 0.45`, `critMultiplier <= 2.50`, `fleeSuccessChance <= 0.95`, `shrineHealPercent <= 50`, `trapDamagePercent >= 3`, `permadeathGoldFeeRatio >= 0.05`.
+  - Flags exposed for Wave 10C / Wave 11: `revealFullMapForScout` (flipped by `dun_t3_pathfinder` / `dun_t4_war_cartographer`), `ankiMasteryTag`, `studyProofMasteryTag`, and `financeDividendTag`.
+- **Atomic Respec, Opt-In Gate, Persistence & Backup (`habitat_rpg_skills`, `RpgSkillTreeCoordinator.kt`):**
+  - Strictly gated by `HabitatModuleId.RPG_ENGINE` (`false` by default). When OFF, rejects unlocks/respecs and emits strictly neutral modifiers (`1.0x`, `revealFullMapForScout = false`).
+  - `respec` costs **`50 Gold`** (debited first via `RpgCoreCoordinator.awardCustom(type = RpgLedgerEntryType.SKILL_RESPEC, baseGold = -50, applyMultipliers = false)` — clears unlocked nodes and increments `respecCount` only after Gold debit succeeds).
+  - **`habitat_rpg_skills`** DataStore (`DataStoreSkillTreePreferencesStore`, in-memory synthetic isolation) + additive optional `rpgSkillTreeState: RpgSkillTreeBackupDto? = null` (`schemaVersion = 1` preserved, zero poison keys).
+  - Thin 1-line Dev Lab delegations in `HabitatDevLabController` (`840` lines): `simulateSkillUnlock`, `simulateSkillRespec`, `simulateSkillModifierPreview` + synthetic cleanup in `resetSyntheticDevData()`.
+  - Manifest `<uses-permission>` count remains **`16`** (0 added); test baseline: **`281/281`** unit tests passing (`+10` new Wave 10E tests).
+
+## Appendix R — Wave 10F Finalized Shop, Relic Shards, Chests & Forging Contract
+
+- **Package & Untouched Boundaries:** Pure-Kotlin shop economy, consumable effects, deterministic treasure chests, 9-relic catalog, forging/salvage, and combined anti-compound modifier composition reside under **`core/domain/rpg/shop/`** (`ShopAndRelicModels.kt`, `DefaultShopAndRelicCatalog.kt`, `ShopAndRelicEngine.kt`), avoiding collisions with legacy Slice 5C types in `core/domain/rpg/`. Zero edits to `feature/rpg/*` Compose screens (`4` files untouched), prior coordinators (`HabitatSpokeCoordinator.kt` `601`, `RpgCoreCoordinator.kt` `592`, `RpgBossCoordinator.kt` `711`, `RpgDungeonCoordinator.kt` `598`, `RpgCombatCoordinator.kt` `581`, `RpgSkillTreeCoordinator.kt` `343`), any Phase 2 spoke, or protected files (`MainActivity.kt` `311`, `RoomHabitatRepository.kt` `730`, `HabitatNavigationHost.kt` `1092`, `TimeBankEngine.kt` `635`, `FrictionGateEngine.kt` `313`). `HabitatDatabase` remains frozen at **`version = 6`** (`6.json` untouched).
+- **Shop Catalog & Consumables (`DefaultShopAndRelicCatalog.kt`, `ShopAndRelicEngine.kt`):**
+  - `6` original virtual-Gold shop items (`item_hp_potion`, `item_mana_draught`, `item_full_elixir`, `item_scout_torch`, `item_combat_tonic`, `item_shard_pouch`) — **zero** Bum Time purchases, **zero** Play Billing, **zero** real-money monetization.
+  - `purchaseItem` debits Gold atomically via `RpgCoreCoordinator.awardCustom(type = RpgLedgerEntryType.SHOP_PURCHASE, baseGold = -cost, applyMultipliers = false)` **before** granting inventory/shards.
+  - `computeConsumableEffect` prevents wasting potions/elixirs when HP/Mana are already full, and caps active combat tonic charges at `5`.
+- **Relic Catalog, 3-Slot Equip Cap, Directed & Mystery Forging:**
+  - `9` original forgeable relics: `3` `COMMON` (`4` shards: `rel_amber_vial`, `rel_steady_compass`, `rel_ironbound_signet`), `3` `RARE` (`7` shards: `rel_chalk_dust_compass`, `rel_echoing_metronome`, `rel_threshold_lantern`), `3` `EPIC` (`10` shards: `rel_sunlit_hourglass`, `rel_onyx_bookmark`, `rel_gilded_ledger`).
+  - Maximum **`3` equipped relic slots** simultaneously; tiers **`1..3`** (`upgradeCostMultiplierPerTier = 1.5`); directed forge returns `AlreadyMaxTier` without wasting shards.
+  - Mystery forge costs a flat **`6` shards**: auto-unlocks new relic, auto-upgrades Tier `1`/`2`, or auto-salvages maxed Tier `3` for **`50%`** of `baseShardCost`.
+- **Deterministic Chests & Monotonic Combat Shard Watermark Sync:**
+  - `rollChestLoot` uses seeded `Random(trigger.rewardSeed + 104_729L)` and idempotency ref `"chest:$graphId:${trigger.nodeId}"`, guarded by a bounded FIFO ring (`MAX_CLAIMED_CHEST_REFS = 500`); calls `RpgDungeonCoordinator.resolvePendingRoomHook()` after claim.
+  - `RpgShopCoordinator` observes `CombatPreferencesStore.state` read-only and applies `syncCombatShardWatermark`: adds delta on increase, never double-claims, and preserves earned shards if combat counter resets lower.
+- **Combined Anti-Compound Modifier Stacking & Hard Safety Ceilings:**
+  - `composeCombinedModifiers(skillModifiers, relicModifiers)` combines Wave 10E skills and **equipped-only** Wave 10F relics purely without mutating any coordinator's persisted base config.
+  - Hard combined ceilings: `xpMultiplier <= 1.80`, `goldMultiplier <= 1.80`, `penaltyMultiplier >= 0.45` (virtual RPG penalties only — zero Friction/Curbox/Time Bank bypass), `bossDamageMultiplier <= 2.00`, `attackMultiplier <= 1.95`, `defenseMultiplier <= 1.95`, `critChance <= 0.50`, `critMultiplier <= 2.75`, `fleeSuccessChance <= 0.95`, `shrineHealPercent <= 60`, `trapDamagePercent >= 2`, `permadeathGoldFeeRatio >= 0.05`.
+  - Pure `applyToRewardConfig`, `applyToBossConfig`, `applyToDungeonConfig`, and `applyToCombatConfig` helpers + carried Wave 10E mastery tags ready for Wave 11 live synergy glue.
+- **Opt-In Gate, Persistence, Events & Backup (`habitat_rpg_shop`, `RpgShopCoordinator.kt`):**
+  - Strictly gated by `HabitatModuleId.RPG_ENGINE` (`false` by default). When OFF, rejects purchases/uses/forges/claims/equips and emits strictly neutral relic modifiers.
+  - **`habitat_rpg_shop`** DataStore (`DataStoreShopPreferencesStore`, in-memory synthetic isolation) + optional `rpgShopState: RpgShopBackupDto? = null` (`schemaVersion = 1` preserved, zero poison keys).
+  - Reuses existing `RelicShardEarned` and `RelicForged` events verbatim; adds `ShopItemPurchased` and `ChestClaimed` to `HabitatEvent.kt`, and `RpgLedgerEntryType.SHOP_PURCHASE` to `RpgCoreModels.kt`.
+  - Thin delegations in `HabitatDevLabController` (`874` lines): `simulateShopBuyItem`, `simulateChestClaim`, `simulateRelicForge`, `simulateRelicEquipToggle` + `shopCleared` cleanup in `resetSyntheticDevData()`.
+  - Manifest `<uses-permission>` count remains **`16`** (0 added); test baseline: **`291/291`** unit tests passing (`+10` new Wave 10F tests).
+
+## Appendix S — Wave 10G Finalized Isolated Virtual Gambling Contract (5 Modes)
+
+- **Package & Untouched Boundaries:** Pure-Kotlin 5-mode fair gambling engine, transparent RTP catalog, safety caps, and round models reside under **`core/domain/rpg/gambling/`** (`GamblingModels.kt`, `GamblingModeCatalog.kt`, `GamblingEngine.kt`). Zero edits to `feature/rpg/*` Compose screens (`4` files untouched), prior coordinators (`HabitatSpokeCoordinator.kt` `601`, `RpgCoreCoordinator.kt` `592`, `RpgBossCoordinator.kt` `711`, `RpgDungeonCoordinator.kt` `598`, `RpgCombatCoordinator.kt` `581`, `RpgSkillTreeCoordinator.kt` `343`, `RpgShopCoordinator.kt` `623`), any Phase 2 spoke, or protected files (`MainActivity.kt` `311`, `RoomHabitatRepository.kt` `730`, `HabitatNavigationHost.kt` `1092`, `TimeBankEngine.kt` `635`, `FrictionGateEngine.kt` `313`). `HabitatDatabase` remains frozen at **`version = 6`** (`6.json` untouched).
+- **5 Fair, Deterministic Modes & Published RTP (`GamblingModeCatalog.kt`, `GamblingEngine.kt`):**
+  - `COIN_FLIP`: 50/50 fair flip, `1.95x` integer-floor payout, theoretical RTP **`0.975`** (`minStake = 2`).
+  - `DICE_OVER_UNDER`: fair `1..100` roll, target `5..95`, payout `floor(wager * 100 * (1 - edge) / winCount)`, theoretical RTP **`0.970`**.
+  - `HIGH_LOW_CARD`: fair 52-card draw, exact tie (or impossible directional draw) = **`PUSH`** refund, payout `floor(wager * 48 * (1 - edge) / winCount)`, theoretical RTP **`0.972`**.
+  - `LOOT_WHEEL`: 100-weight deterministic wheel (`22% 0x`, `24% 0.5x`, `24% 1x`, `16% 1.5x`, `10% 2x`, `4% 4x`), exact EV **`0.960`**.
+  - `BLACKJACK`: single-hand classic 52-card deck persisted in `BlackjackHandState`, soft Ace `11->1`, dealer hits `< 17` and stands on all `17`s, natural `21` pays `3:2`, push refunds wager, theoretical RTP **`0.985`**.
+  - Zero near-miss biasing, zero hidden rigging, zero loss-chasing nudges.
+- **Opt-In Default OFF, Responsible Play Caps & Self-Exclusion:**
+  - `gamblingEnabled = false` strictly default even when `RPG_ENGINE == true`.
+  - Default caps: `maxSingleWagerGold = 50`, `maxDailyNetLossGold = 150`, `maxSingleWagerMinutes = 15`, `maxDailyNetLossMinutes = 30`, `maxDailyRounds = 10`, `cooldownBetweenRoundsMs = 3_000L`, `houseEdgeRatio = 0.03` (clamped `0.00..0.05`).
+  - Daily net loss check blocks wagers where `(currentNetLoss + wager) > maxDailyNetLoss*` (prevents overshooting).
+  - `pauseGamblingUntil(epochMs)` cannot shorten an existing active pause, and `resetGamblingStats()` preserves active self-exclusion pauses.
+- **Strict Dual-Currency Isolation & Anti-Exploit Multiplier Exclusion:**
+  - `RPG_ENGINE == true` -> **`RPG_GOLD` ONLY** (never touches `TimeBankRepository`); debits/credits strictly via `RpgCoreCoordinator.awardCustom(..., applyMultipliers = false)` using `RpgLedgerEntryType.GAMBLING_WAGER` and `GAMBLING_PAYOUT`.
+  - `RPG_ENGINE == false` -> **`BUM_TIME_MINUTES` ONLY** (never touches `RpgCoreCoordinator`); debits/credits via existing `TimeBankRepository.appendEntry(...)` using `TimeBankEntryType.STAKE_LOCK` (`-wager`), `STAKE_WIN` (`+grossPayout`), and `STAKE_LOSS` (`0`-delta audit marker) under `TimeBankCategory.BONUS`.
+  - Debit-before-settle atomicity on every round and Blackjack deal; zero coupling to `RpgShopCoordinator`, Relic Shards, Friction Gate, Curbox, or real money / Play Billing / Ads.
+- **Persistence, Events, Backup & Dev Lab (`habitat_rpg_gambling`, `RpgGamblingCoordinator.kt`):**
+  - **`habitat_rpg_gambling`** DataStore (`DataStoreGamblingPreferencesStore`, bounded `50`-entry history, `500`-key seen-request ring, in-memory synthetic isolation).
+  - Reuses existing `HabitatEvent.GambleResolved` verbatim (zero `HabitatEvent.kt` edits needed).
+  - Optional `rpgGamblingState: RpgGamblingBackupDto? = null` (`schemaVersion = 1` preserved, merges stricter `pausedUntilEpochMs` on restore).
+  - Thin delegations in `HabitatDevLabController` (`906` lines): `simulateGamblingRound`, `simulateBlackjackHand`, `simulateGamblingSafetyCapCheck` + `gamblingCleared` cleanup.
+  - Exposes `GamblingStatsSnapshot` ready for **Wave 10H Wrapped** analytics.
+  - Manifest `<uses-permission>` count remains **`16`** (0 added); test baseline: **`304/304`** unit tests passing (`+13` new Wave 10G tests).
+
+---
+
+### Appendix T — Wave 10H Finalized Weekly 7-Stat & Yearly 14-Page Wrapped Contract (Final Phase 3 Wave)
+
+- **Pure-Kotlin Domain (`core/domain/rpg/wrapped/`):**
+  - `WrappedModels.kt`: `WrappedDataStatus` (`HAS_DATA`, `NO_DATA`, `MODULE_DISABLED`, `OPTED_OUT`), `WrappedWeeklyStatId` (**7 stats**: `FOCUS_MINUTES`, `TASKS_AND_PROOFS`, `ANKI_REVIEWS`, `FITNESS_AND_RECOVERY`, `BUM_TIME_DISCIPLINE`, `FINANCE_ADHERENCE`, `RPG_MOMENTUM`), `WrappedYearlyPageId` (**14 pages**: `P01_COVER_YEAR_OVERVIEW` .. `P14_YEAR_ARCHETYPE_AND_CLOSING`), `WrappedShareCardPayload`, `WeeklyWrappedReport`, `YearlyWrappedReport`, `WrappedInputBundle`, `WrappedSnapshot`.
+  - `WrappedPrivacySanitizer.kt`: strips BiDi/control chars and HTML tags, redacts `Bearer`, `AIza...`, `sk-...`, emails, URLs (`http/https/content/file`), `/storage/`, `D:\`, IBANs, card groups/tails, grouped phone numbers, and 5+ digit runs while preserving normal metrics (`"420 min"`, `"1,250.50 EGP"`, `"2026"`). Exact integer-only `formatMinorUnitsCompact(Long, String)`.
+  - `WrappedEngine.kt`: deterministic `buildWeeklyReport(bundle, weekEndDate)`, `buildYearlyReport(bundle, year, zoneId)`, and SHA-256 `computeContentDiffKey(weekly, yearly)`.
+  - Zero `android.*`, zero wall-clock calls, zero unseeded `Random`, zero `org.json`, and zero `Double`/`Float` arithmetic in `core/domain/rpg/wrapped/`.
+- **Strict Integrity, Zero Fabrication & Privacy Rules:**
+  - Disabled modules report `MODULE_DISABLED` (`"Module turned off"`); empty windows report `NO_DATA` (`"No data yet"`); inactive gambling (`!gamblingEnabled && lifetimeRounds == 0`) reports `OPTED_OUT` with zero nudges.
+  - Excludes `TimeBankEntryType.STAKE_LOCK`, `STAKE_WIN`, and `STAKE_LOSS` from all focus and Time Bank discipline totals.
+  - Finance Wrapped pages aggregate strictly `Long` minor units + generic `FinanceCategory` enum labels ONLY (never merchant strings or raw SMS).
+  - Archetypes resolve deterministically (`Quiet Scholar`, `Iron Builder`, `Steady Strategist`, `Balanced Chronicler`), falling back to **`"Fresh Chapter"`** when sparse.
+- **Persistence, Coordinator, Events, Backup & Dev Lab (`habitat_rpg_wrapped`, `RpgWrappedCoordinator.kt`):**
+  - `WrappedPreferencesStore.kt` & `DataStoreWrappedPreferencesStore.kt`: isolated `habitat_rpg_wrapped` DataStore (`kotlinx.serialization.json`), FIFO cap of **`12`** archived weekly reports, strictly in-memory synthetic isolation.
+  - `RpgWrappedCoordinator.kt`: **strictly read-only** across all upstream repositories, stores, and prior RPG coordinators; `Mutex`-serialized; SHA-256 `lastDiffKey` deduplication skips redundant writes and event emissions even when timestamps advance.
+  - `HabitatEvent.WrappedGenerated` (`periodKind`, `periodKey`, `dataCoverageCount`, `hasAnyRealData`).
+  - Optional additive `rpgWrappedState: RpgWrappedBackupDto? = null` (`schemaVersion = 1` preserved, legacy v1 JSON defaults `null`).
+  - Thin delegations in `HabitatDevLabController`: `simulateWeeklyWrapped(sparse)`, `simulateYearlyWrapped(year, sparse)`, and `wrappedCleared` cleanup in `resetSyntheticDevData()`.
+  - Manifest `<uses-permission>` count remains **`16`** (0 added); Room frozen at **v6 (`6.json`)**; `feature/rpg/*` Compose UI untouched (`4` files); test baseline: **`317/317`** unit tests passing (`+13` new Wave 10H tests).
+
+
 
 
 

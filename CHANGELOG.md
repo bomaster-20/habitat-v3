@@ -2,6 +2,127 @@
 
 All notable changes to **Habitat Companion V3** (`com.habitat.companion.v3`) are documented here.
 
+## [Unreleased] — Wave 10H (Weekly 7-Stat & Yearly 14-Page Wrapped — Final Phase 3 Wave)
+
+Pure-Kotlin on-device read-only Wrapped aggregator (`core/domain/rpg/wrapped/`: `WrappedModels.kt`, `WrappedPrivacySanitizer.kt`, `WrappedEngine.kt`) producing exact 7-stat Weekly summaries and 14-page Yearly Wrapped reports with zero fabrication (`NO_DATA`, `MODULE_DISABLED`, `OPTED_OUT`), strict `STAKE_LOCK`/`STAKE_WIN`/`STAKE_LOSS` exclusion from focus and Time Bank totals, merchant-free integer-only (`Long`) Finance aggregation, deterministic archetypes (`"Fresh Chapter"` when sparse), SHA-256 `computeContentDiffKey` deduplication, isolated `habitat_rpg_wrapped` DataStore (`12`-week FIFO archive), read-only `RpgWrappedCoordinator`, additive `HabitatEvent.WrappedGenerated`, optional `rpgWrappedState` backup field (`schemaVersion = 1` preserved), and thin Dev Lab delegations. `feature/rpg/*` UI and all prior coordinators untouched; Room frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count remains **`16`** (0 added); **`317/317`** unit tests passing.
+
+### Added
+- **Pure-Kotlin Wrapped Domain (`core/domain/rpg/wrapped/`):** `WrappedModels.kt`, `WrappedPrivacySanitizer.kt` (strips BiDi/control/HTML, redacts API keys, Bearer tokens, emails, URLs, paths, IBANs, card tails/groups, grouped phones, and 5+ digit runs while preserving `"420 min"`, `"1,250.50 EGP"`, `"2026"`), and `WrappedEngine.kt` (zero `android.*`, zero `Double`/`Float`, zero unseeded `Random`, zero wall-clock calls).
+- **Persistence & Coordinator (`core/data/rpg/`):** `WrappedPreferencesStore.kt`, `DataStoreWrappedPreferencesStore.kt` (`habitat_rpg_wrapped` DataStore with `12`-week FIFO cap and in-memory synthetic isolation), and strictly read-only `RpgWrappedCoordinator.kt`.
+- **Unit Tests:** `WrappedEngineTest` (`5` tests), `WrappedPrivacySanitizerTest` (`4` tests), `RpgWrappedCoordinatorTest` (`3` tests), and `BackupCodecTest` (`rpgWrappedState` round-trip + legacy v1 null default).
+
+### Changed
+- `HabitatEvent.kt`: added `HabitatEvent.WrappedGenerated`.
+- `HabitatBackupDto.kt`: added optional defaulted `rpgWrappedState: RpgWrappedBackupDto? = null` (`schemaVersion = 1` preserved).
+- `HabitatAppContainer.kt` & `HabitatDevLabController.kt`: wired `wrappedPreferencesStore` and `rpgWrappedCoordinator`, added `simulateWeeklyWrapped` and `simulateYearlyWrapped`, and added `wrappedCleared` cleanup in `resetSyntheticDevData()`.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (Appendix T), and ADR-0002.
+
+## [Unreleased] — Wave 10G (Isolated Virtual Gambling — 5 Modes)
+
+Pure-Kotlin 5-mode fair deterministic virtual gambling engine (`core/domain/rpg/gambling/`: `GamblingModels.kt`, `GamblingModeCatalog.kt`, `GamblingEngine.kt`: `COIN_FLIP`, `DICE_OVER_UNDER`, `HIGH_LOW_CARD`, `LOOT_WHEEL`, `BLACKJACK`), transparent published RTPs (`0.960..0.985`), `gamblingEnabled = false` opt-in default, daily wager/round/net-loss/cooldown caps + non-shortenable self-exclusion pause, strict dual-currency isolation (`RPG_GOLD` when RPG ON, `BUM_TIME_MINUTES` when RPG OFF), mandatory `applyMultipliers = false` anti-exploit exclusion, debit-before-settle atomicity with crash-safe persisted Blackjack hand, isolated `habitat_rpg_gambling` DataStore, process-scoped `RpgGamblingCoordinator`, reused `HabitatEvent.GambleResolved` event, additive `GAMBLING_WAGER` / `GAMBLING_PAYOUT` ledger types, optional `rpgGamblingState` backup field (`schemaVersion = 1` preserved, stricter pause retained), and thin Dev Lab delegations. `feature/rpg/*` UI and all prior coordinators untouched; Room frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count remains **`16`** (0 added); **`304/304`** unit tests passing.
+
+### Added
+- **Pure-Kotlin Gambling Domain (`core/domain/rpg/gambling/`):** `GamblingModels.kt`, `GamblingModeCatalog.kt` (`5` modes, 100-weight wheel, exact EV `0.960`), and `GamblingEngine.kt` (seeded deterministic RNG, overshoot-preventing daily loss cap, soft-Ace Blackjack with dealer stand-on-17 & `3:2` natural).
+- **Persistence & Coordinator (`core/data/rpg/`):** `GamblingPreferencesStore.kt`, `DataStoreGamblingPreferencesStore.kt` (`habitat_rpg_gambling` DataStore with `50`-entry history, `500`-key seen-request ring, and in-memory synthetic isolation), and `RpgGamblingCoordinator.kt`.
+- **Unit Tests:** `GamblingMathAndModesTest` (`7` tests including 10k-spin Monte Carlo RTP check), `GamblingSafetyGuardrailsTest` (`2` tests), `RpgGamblingCoordinatorTest` (`3` tests), and `BackupCodecTest` (`rpgGamblingState` round-trip + legacy v1 null default).
+
+### Changed
+- `RpgCoreModels.kt`: added `RpgLedgerEntryType.GAMBLING_WAGER` and `GAMBLING_PAYOUT`.
+- `HabitatBackupDto.kt`: added optional defaulted `rpgGamblingState: RpgGamblingBackupDto? = null` (`schemaVersion = 1` preserved).
+- `HabitatAppContainer.kt` & `HabitatDevLabController.kt`: wired `gamblingPreferencesStore` and `rpgGamblingCoordinator`, added 3 thin delegations (`simulateGamblingRound`, `simulateBlackjackHand`, `simulateGamblingSafetyCapCheck`), and added `gamblingCleared` cleanup in `resetSyntheticDevData()`.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (Appendix S), and ADR-0002.
+
+## [Unreleased] — Wave 10F (Shop, Relic Shards, Chests & Forging)
+
+Pure-Kotlin shop economy, consumable effects, deterministic treasure chests, 9-relic catalog, Tier `1..3` directed/mystery forging with `50%` Tier-3 auto-salvage, 3-slot equipped relic cap, monotonic combat shard watermark sync, and combined anti-compound modifier stacking (`core/domain/rpg/shop/`: `ShopAndRelicModels.kt`, `DefaultShopAndRelicCatalog.kt`, `ShopAndRelicEngine.kt`), isolated `habitat_rpg_shop` DataStore, process-scoped `RpgShopCoordinator` (strict `RPG_ENGINE` opt-in gate, zero Bum Time purchases, atomic debit-before-grant via `RpgLedgerEntryType.SHOP_PURCHASE`), reused `RelicShardEarned` / `RelicForged` + additive `ShopItemPurchased` / `ChestClaimed` events, optional `rpgShopState` backup field (`schemaVersion = 1` preserved), and thin Dev Lab delegations. `feature/rpg/*` UI and all prior coordinators untouched; Room frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count remains **`16`** (0 added); **`291/291`** unit tests passing.
+
+### Added
+- **Pure-Kotlin Shop & Relic Domain (`core/domain/rpg/shop/`):** `ShopAndRelicModels.kt`, `DefaultShopAndRelicCatalog.kt` (`6` original shop items + `9` forgeable relics across `COMMON`/`RARE`/`EPIC`), and `ShopAndRelicEngine.kt` (seeded chest loot, shard watermark sync, directed/mystery forge + salvage, consumable guards, and combined anti-compound safety clamps).
+- **Persistence & Coordinator (`core/data/rpg/`):** `ShopPreferencesStore.kt`, `DataStoreShopPreferencesStore.kt` (`habitat_rpg_shop` DataStore with bounded `500`-entry chest ref ring and in-memory synthetic isolation), and `RpgShopCoordinator.kt` (read-only `CombatPreferencesStore.state` watermark sync + `RpgSkillTreeCoordinator.snapshot` composition).
+- **Unit Tests:** `ShopAndRelicEngineTest` (`6` tests), `RpgShopCoordinatorTest` (`3` tests), and `BackupCodecTest` (`rpgShopState` round-trip + legacy v1 null default).
+
+### Changed
+- `RpgCoreModels.kt`: added `RpgLedgerEntryType.SHOP_PURCHASE` for clean shop debit ledger auditing.
+- `HabitatEvent.kt`: reused `RelicShardEarned` / `RelicForged` verbatim and added minimal `ShopItemPurchased` and `ChestClaimed` events.
+- `HabitatBackupDto.kt`: added optional defaulted `rpgShopState: RpgShopBackupDto? = null` (`schemaVersion = 1` preserved).
+- `HabitatAppContainer.kt` & `HabitatDevLabController.kt`: wired `shopPreferencesStore` and `rpgShopCoordinator`, added 4 thin delegations (`simulateShopBuyItem`, `simulateChestClaim`, `simulateRelicForge`, `simulateRelicEquipToggle`), and added `shopCleared` cleanup in `resetSyntheticDevData()`.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (Appendix R), and ADR-0002.
+
+## [Unreleased] — Wave 10E (5-Branch Skill Tree DAG)
+
+Pure-Kotlin 25-node 5-branch Skill Tree DAG (`core/domain/rpg/skills/`: `SkillTreeModels.kt`, `DefaultSkillTreeCatalog.kt`, `SkillTreeEngine.kt`) with `ALL`/`ANY` diamond prerequisite gating, Kahn topological cycle validator, `1 SP/level` progression, capped anti-compound `RpgSkillModifierSnapshot.applyTo*Config(base)` helpers (never mutating external base configs, penalty floor `>= 0.50`, zero Friction/Curbox/Time Bank bypass), `revealFullMapForScout` + mastery synergy tags, atomic `50 Gold` respec (`RpgLedgerEntryType.SKILL_RESPEC`), isolated `habitat_rpg_skills` DataStore, process-scoped `RpgSkillTreeCoordinator` (strict `RPG_ENGINE` opt-in gate), additive `SkillNodeUnlocked` / `SkillTreeRespecced` events, optional `rpgSkillTreeState` backup field (`schemaVersion = 1` preserved), and thin Dev Lab delegations. `feature/rpg/*` UI and all prior coordinators untouched; Room frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count remains **`16`** (0 added); **`281/281`** unit tests passing.
+
+### Added
+- **Pure-Kotlin Skill Tree Domain (`core/domain/rpg/skills/`):** `SkillTreeModels.kt`, `DefaultSkillTreeCatalog.kt` (`FOCUS_STUDY`, `ANKI_RECALL`, `FITNESS_RECOVERY`, `DISCIPLINE_FINANCE`, `DUNGEON_TACTICS` — 5 × 5 diamond DAG, `6 SP`/branch, `30 SP` total), and `SkillTreeEngine.kt`.
+- **Persistence & Coordinator (`core/data/rpg/`):** `SkillTreePreferencesStore.kt`, `DataStoreSkillTreePreferencesStore.kt` (`habitat_rpg_skills` DataStore with in-memory synthetic isolation), and `RpgSkillTreeCoordinator.kt`.
+- **Unit Tests:** `SkillTreeEngineTest` (7 tests), `RpgSkillTreeCoordinatorTest` (2 tests), and `BackupCodecTest` (`rpgSkillTreeState` round-trip + legacy v1 null default).
+
+### Changed
+- `RpgCoreModels.kt`: added `RpgLedgerEntryType.SKILL_RESPEC` for clean respec ledger auditing.
+- `HabitatEvent.kt`: added minimal additive `SkillNodeUnlocked` and `SkillTreeRespecced` events.
+- `HabitatBackupDto.kt`: added optional defaulted `rpgSkillTreeState: RpgSkillTreeBackupDto? = null` (`schemaVersion = 1` preserved).
+- `HabitatAppContainer.kt` & `HabitatDevLabController.kt`: wired `skillTreePreferencesStore` and `rpgSkillTreeCoordinator`, added 3 thin delegations (`simulateSkillUnlock`, `simulateSkillRespec`, `simulateSkillModifierPreview`), and cleared synthetic skill state in `resetSyntheticDevData()`.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (Appendix Q), and ADR-0002.
+
+## [Unreleased] — Wave 10D (Dungeon Combat, Critters & 2-Day Permadeath)
+
+Pure-Kotlin deterministic turn-based dungeon combat engine (`core/domain/rpg/combat/`: `CombatModels.kt`, `EnemyAndCritterCatalog.kt`, `CombatEngine.kt`, `PermadeathEngine.kt`), original Act 1–4 monster/elite/critter/gate-guardian catalog with prestige scaling, 6 actions (`ATTACK`, 3 mana skills, `DEFEND`, guaranteed-threshold `FLEE`), critter 3-turn escape countdown with `25%` consolation XP, `pendingRelicShardsBanked` drop-hint hook for Wave 10F, fair non-destructive 48-hour permadeath recovery window (`3` real-world actions revive at `50%` HP; expiry resets dungeon floor only + capped `25%` / max `100 Gold` fee, preserving lifetime XP/Level, bosses, and Time Bank), isolated `habitat_rpg_combat` DataStore, process-scoped `RpgCombatCoordinator` subscribing directly to `HabitatEventBus` (strict `RPG_ENGINE` opt-in gate), additive `CombatResolved` / `PermadeathStateChanged` events, optional `rpgCombatState` backup field (`schemaVersion = 1` preserved), and thin Dev Lab delegations. `feature/rpg/*` UI, `RpgCoreCoordinator.kt`, `RpgBossCoordinator.kt`, `RpgDungeonCoordinator.kt`, and `HabitatSpokeCoordinator.kt` untouched; Room frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count remains **`16`** (0 added); **`271/271`** unit tests passing.
+
+### Added
+- **Pure-Kotlin Combat Domain (`core/domain/rpg/combat/`):** `CombatModels.kt` (multiplier hooks ready for Waves 10E/10F/11), `EnemyAndCritterCatalog.kt` (12 standard, 4 elite, 4 critters, 4 gate guardians), `CombatEngine.kt` (deterministic RNG keyed by `rewardSeed + turnNumber * 7919L`, idempotent `combat:<graphId>:<nodeId>` reward bundles), and `PermadeathEngine.kt` (48h grace window, idempotent recovery actions, capped Gold fee).
+- **Persistence & Coordinator (`core/data/rpg/`):** `CombatPreferencesStore.kt`, `DataStoreCombatPreferencesStore.kt` (`habitat_rpg_combat` DataStore with bounded `50`-entry history, `500`-key seen combat/recovery rings + in-memory synthetic isolation), and `RpgCombatCoordinator.kt`.
+- **Unit Tests:** `CombatEngineTest` (4 tests), `PermadeathEngineTest` (3 tests), `RpgCombatCoordinatorTest` (3 tests), and `BackupCodecTest` (`rpgCombatState` round-trip + legacy v1 null default).
+
+### Changed
+- `HabitatEvent.kt`: added minimal additive `CombatResolved` and `PermadeathStateChanged` events.
+- `HabitatBackupDto.kt`: added optional defaulted `rpgCombatState: RpgCombatBackupDto? = null` (`schemaVersion = 1` preserved).
+- `HabitatAppContainer.kt` & `HabitatDevLabController.kt`: wired `combatPreferencesStore` and `rpgCombatCoordinator`, added 4 thin delegations (`simulateCombatStart`, `simulateCombatTurn`, `simulateDownedRecoveryWindow`, `simulatePermadeathDeadlineCheck`), and cleared synthetic combat state in `resetSyntheticDevData()`.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (Appendix P), and ADR-0002.
+
+## [Unreleased] — Wave 10C (Procedural Dungeon Graph & Movement)
+
+Pure-Kotlin deterministic layered forward-DAG procedural dungeon generator (`core/domain/rpg/dungeon/`: `DungeonModels.kt`, `DungeonGraphGenerator.kt`, `DungeonMovementEngine.kt`), crossing-free planar wiring, 8 node types, fog-of-war (`HIDDEN`, `REVEALED`, `CURRENT`, `CLEARED`, `SKIPPED`), earned-action Move Point stamina (opt-in `RPG_ENGINE` gated, zero Time Bank side effects), `PendingNodeTrigger` handoff hooks for Waves 10D/10F, lightweight `SHRINE_REST` heal & non-lethal `TRAP_HAZARD` sting hooks, isolated `habitat_rpg_dungeon` DataStore, process-scoped `RpgDungeonCoordinator` subscribing directly to `HabitatEventBus` (preserving mid-Act position on weekly boss defeats), additive `DungeonMoved` / `DungeonNodeTriggered` events, optional `rpgDungeonState` backup field (`schemaVersion = 1` preserved), and thin Dev Lab delegations. `feature/rpg/*` UI, `RpgCoreCoordinator.kt`, `RpgBossCoordinator.kt`, and `HabitatSpokeCoordinator.kt` untouched; Room frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count remains **`16`** (0 added); **`260/260`** unit tests passing.
+
+### Added
+- **Pure-Kotlin Dungeon Engine (`core/domain/rpg/dungeon/`):** `DungeonModels.kt`, `DungeonGraphGenerator.kt` (seeded `Random`, SplitMix64 seed derivation, monotone planar cover, invariant validator), and `DungeonMovementEngine.kt` (fog-of-war recompute, blocking pending-encounter guard, stamina dedup/cap, non-lethal trap math).
+- **Persistence & Coordinator (`core/data/rpg/`):** `DungeonPreferencesStore.kt`, `DataStoreDungeonPreferencesStore.kt` (`habitat_rpg_dungeon` DataStore with bounded `50`-move history, `500`-key stamina ref ring, `100`-key floor ring + in-memory synthetic isolation), and `RpgDungeonCoordinator.kt`.
+- **Unit Tests:** `DungeonGraphGeneratorTest` (3 tests incl. 50-seed invariant stress test), `DungeonMovementEngineTest` (4 tests), `RpgDungeonCoordinatorTest` (4 tests), and `BackupCodecTest` (`rpgDungeonState` round-trip + legacy v1 null default).
+
+### Changed
+- `HabitatEvent.kt`: added minimal additive `DungeonMoved` and `DungeonNodeTriggered` events.
+- `HabitatBackupDto.kt`: added optional defaulted `rpgDungeonState: RpgDungeonBackupDto? = null` (`schemaVersion = 1` preserved).
+- `HabitatAppContainer.kt` & `HabitatDevLabController.kt`: wired `dungeonPreferencesStore` and `rpgDungeonCoordinator`, added 4 thin delegations (`simulateDungeonGenerate`, `simulateDungeonGrantMovePoints`, `simulateDungeonStep`, `simulateDungeonResolvePendingRoom`), and cleared synthetic dungeon state in `resetSyntheticDevData()`.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (Appendix O), and ADR-0002.
+
+## [Unreleased] — Wave 10B (52-Boss / Acts / Story Packs)
+
+Original non-copyrighted 52-boss roster across 4 Acts × 13 weeks (*"Chronicles of Quiet Iron"*), Exam-Week Mega-Boss promotion (`1.5×` HP/rewards, proportional HP preservation, `90m` Time Bank bounty cap), once-daily missed-habit retaliation (`5 HP/miss`, `25 HP/day` cap, zero Time Bank penalty), friction-gated active boss deletion (`FrictionRuleId.DELETE_BOSS`, `SEVERE` + typed verifier), pure-JVM bounded JSON Story Pack validator (`kotlinx.serialization.json`, `<= 512 KB`, URL/script rejection, stat clamps), isolated `habitat_rpg_boss` DataStore, process-scoped `RpgBossCoordinator` subscribing directly to `HabitatEventBus` (idempotent dual RPG + Time Bank bounties, strict `RPG_ENGINE` opt-in gate), additive `rpgBossState` backup field (`schemaVersion = 1` preserved), and thin Dev Lab delegations. `feature/rpg/*` UI, `RpgCoreCoordinator.kt`, and `HabitatSpokeCoordinator.kt` untouched; Room frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count remains **`16`** (0 added); **`248/248`** unit tests passing.
+
+### Added
+- **Pure-Kotlin Boss Domain (`core/domain/rpg/`):** `BossModels.kt`, `DefaultBossCatalog.kt` (52 unique non-copyrighted bosses, 4 × `ACT_FINALE_BOSS` with `45m` Time Bank bounty, weekly `20–35m`), `BossStoryPackParser.kt` (zero `org.json`, BiDi/control/HTML sanitizer, URL/script blocker, hard stat clamps with warnings), and `BossEngine.kt` (idempotent damage, Mega-Boss promotion, sequential & prestige cycle rollover, daily retaliation).
+- **Persistence & Coordinator (`core/data/rpg/`):** `BossPreferencesStore.kt`, `DataStoreBossPreferencesStore.kt` (`habitat_rpg_boss` DataStore with bounded `100`-entry damage log and `500`-key seen ring + in-memory synthetic isolation), and `RpgBossCoordinator.kt`.
+- **Unit Tests:** `BossEngineTest` (5 tests), `BossStoryPackParserTest` (3 tests), `RpgBossCoordinatorTest` (5 tests), and `BackupCodecTest` (`rpgBossState` round-trip + legacy v1 null default).
+
+### Changed
+- `HabitatBackupDto.kt`: added optional defaulted `rpgBossState: RpgBossBackupDto? = null` (`schemaVersion = 1` preserved).
+- `HabitatAppContainer.kt` & `HabitatDevLabController.kt`: wired `bossPreferencesStore` and `rpgBossCoordinator`, added 4 thin delegations (`simulateBossDamage`, `simulateMegaBossPromotion`, `simulateStoryPackImport`, `simulateMissedHabitRetaliation`), and cleared synthetic boss state in `resetSyntheticDevData()`.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (Appendix N), and ADR-0002.
+
+## [Unreleased] — Wave 10A (RPG Core Engine)
+
+Pure-Kotlin opt-in RPG economy & progression spine (`core/domain/rpg/RpgCoreModels.kt`, `RpgCoreEngine.kt`: monotonic quadratic leveling curve, scaling HP/Mana pools, append-only ledger fold with `RpgSnapshotAnchor` rolling compaction, deterministic `referenceId` idempotency, non-negative Gold clamping, streak continuity, and multiplier hooks), isolated `habitat_rpg` DataStore (`DataStoreRpgPreferencesStore.kt`), process-scoped `RpgCoreCoordinator.kt` subscribing directly to `HabitatEventBus` (strict `RPG_ENGINE` opt-in gate defaulting `false`, Friction penalties, atomic `Mutex`-guarded `30 Gold -> +10m` exchange delegating to Wave 1B `TimeBankEngine.exchangeGoldForBumMinutes`), additive `rpgCoreState` backup compatibility (`schemaVersion = 1` preserved), and thin Dev Lab delegations. `feature/rpg/*` UI untouched; Room frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count remains **`16`** (0 added); **`234/234`** unit tests passing.
+
+### Added
+- **Pure-Kotlin RPG Core (`core/domain/rpg/`):** `RpgCoreModels.kt` (`RpgStatCurrency`, `RpgLedgerEntryType`, `RpgSnapshotAnchor`, `RpgRewardConfig`, `RpgLedgerEntry`, `RpgCoreSnapshot`, `RpgAwardResult`, `RpgGoldExchangeBuildResult`, `RpgGoldExchangeResult`) and `RpgCoreEngine.kt` (`computeLevelProgress`, `computeSnapshot`, `buildAwardEntry`, `buildFrictionPenaltyEntry`, `buildGoldToBumExchange`, `compactEntriesIfNeeded`).
+- **Persistence & Coordinator (`core/data/rpg/`):** `RpgPreferencesStore.kt`, `DataStoreRpgPreferencesStore.kt` (`habitat_rpg` DataStore with FIFO `1_000`-key seen ring, rolling compaction, in-memory Dev Lab isolation, and RPG-only `resetRpgProgress()`), and `RpgCoreCoordinator.kt` (direct `HabitatEventBus` listener, `RPG_ENGINE` opt-in guard, atomic Gold→Bum exchange, `awardCustom()` hook for Waves 10B/10C/11, and isolated Dev Lab simulations).
+- **Unit Tests:** `RpgCoreEngineTest` (8 tests), `RpgCoreCoordinatorTest` (3 tests), and `BackupCodecTest` (`rpgCoreState` round-trip + legacy v1 null default).
+
+### Changed
+- `HabitatEvent.kt`: added minimal additive `RpgStatsChanged` and `RpgLeveledUp` events.
+- `HabitatBackupDto.kt`: added optional defaulted `rpgCoreState: RpgCoreBackupDto? = null` (`schemaVersion = 1` preserved, synthetic entries stripped on export).
+- `HabitatAppContainer.kt` & `HabitatDevLabController.kt`: wired `rpgPreferencesStore` and `rpgCoreCoordinator`, added 3 thin 1-line delegations (`simulateRpgXpBurst`, `simulateRpgGoldExchange`, `simulateRpgFrictionPenalty`), and cleared synthetic RPG state in `resetSyntheticDevData()`.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (Appendix M), and ADR-0002.
+
 ## [Unreleased] — Wave 9 (Egypt Finance Alerts — Final Phase 2 Integration)
 
 Pure-Kotlin bilingual EN/AR on-device finance parser (`FinanceAlertParser.kt`: BiDi stripping, Arabic-Indic normalization, OTP/security/declined/promo hard-skips, exact `Long` minor-unit math via `BigDecimal`, PII sanitizer, opaque `SHA-256` fingerprints), cross-source `±5m` Notification + SMS dedup & budget engine (`FinanceBudgetAndDedupEngine.kt`: foreign currency isolation, `TRANSFER_INTERNAL` exclusion, refund subtraction, Wave 5 `AutoPassWindow` cinema cross-check & `dividendEligible` hook), `AndroidManifest.xml` `FinanceAlertNotificationListenerService` `android:exported="true"` fix (preserving `BIND_NOTIFICATION_LISTENER_SERVICE`), isolated `habitat_finance` DataStore (`smsScanEnabled = false` default), thin `FinanceAlertsSyncCoordinator`, and headless Dev Lab hooks. Deleted dormant `FinanceAlertsPort.kt` (**7/7** `*Port.kt` files now removed across `integration/*`). Room remains frozen at **v6 (`6.json`)**; manifest `<uses-permission>` count remains **`16`** (0 added); **`222/222`** unit tests passing.

@@ -228,6 +228,25 @@ sealed interface HabitatEvent {
         override val source: EventSource = EventSource.RPG
     ) : HabitatEvent
 
+    data class RpgStatsChanged(
+        val entryType: String,
+        val xpDelta: Int,
+        val goldDelta: Int,
+        val newLevel: Int,
+        val newGoldBalance: Int,
+        val referenceId: String,
+        override val timestampEpochMs: Long,
+        override val source: EventSource = EventSource.RPG
+    ) : HabitatEvent
+
+    data class RpgLeveledUp(
+        val previousLevel: Int,
+        val newLevel: Int,
+        val totalXp: Int,
+        override val timestampEpochMs: Long,
+        override val source: EventSource = EventSource.RPG
+    ) : HabitatEvent
+
     data class RelicShardEarned(
         val amount: Long,
         val reason: String,
@@ -242,10 +261,49 @@ sealed interface HabitatEvent {
         override val source: EventSource = EventSource.SHOP
     ) : HabitatEvent
 
+    data class ShopItemPurchased(
+        val itemId: String,
+        val goldSpent: Int,
+        val newQuantity: Int,
+        val isShardBundleCredited: Boolean,
+        override val timestampEpochMs: Long,
+        override val source: EventSource = EventSource.SHOP
+    ) : HabitatEvent
+
+    data class ChestClaimed(
+        val graphId: String,
+        val nodeId: String,
+        val xpBonus: Int,
+        val goldBonus: Int,
+        val relicShardsBonus: Int,
+        val bonusItemId: String?,
+        override val timestampEpochMs: Long,
+        override val source: EventSource = EventSource.DUNGEON
+    ) : HabitatEvent
+
     data class DungeonStepTaken(
         val runId: String,
         val nodeId: String,
         val nodeTypeName: String,
+        override val timestampEpochMs: Long,
+        override val source: EventSource = EventSource.DUNGEON
+    ) : HabitatEvent
+
+    data class DungeonMoved(
+        val graphId: String,
+        val fromNodeId: String,
+        val toNodeId: String,
+        val nodeTypeName: String,
+        val remainingMovePoints: Int,
+        override val timestampEpochMs: Long,
+        override val source: EventSource = EventSource.DUNGEON
+    ) : HabitatEvent
+
+    data class DungeonNodeTriggered(
+        val graphId: String,
+        val nodeId: String,
+        val nodeTypeName: String,
+        val rewardSeed: Long,
         override val timestampEpochMs: Long,
         override val source: EventSource = EventSource.DUNGEON
     ) : HabitatEvent
@@ -257,6 +315,42 @@ sealed interface HabitatEvent {
         override val source: EventSource = EventSource.DUNGEON
     ) : HabitatEvent
 
+    data class CombatResolved(
+        val sessionId: String,
+        val nodeId: String,
+        val statusName: String,
+        val xpEarned: Int,
+        val goldEarned: Int,
+        val relicShardHint: Int,
+        override val timestampEpochMs: Long,
+        override val source: EventSource = EventSource.DUNGEON
+    ) : HabitatEvent
+
+    data class PermadeathStateChanged(
+        val statusName: String,
+        val recoveryProgress: Int,
+        val recoveryRequired: Int,
+        val goldFeeApplied: Int,
+        override val timestampEpochMs: Long,
+        override val source: EventSource = EventSource.DUNGEON
+    ) : HabitatEvent
+
+    data class SkillNodeUnlocked(
+        val nodeId: String,
+        val branch: String,
+        val costSkillPoints: Int,
+        override val timestampEpochMs: Long,
+        override val source: EventSource = EventSource.RPG
+    ) : HabitatEvent
+
+    data class SkillTreeRespecced(
+        val refundedPoints: Int,
+        val goldSpent: Int,
+        val respecCount: Int,
+        override val timestampEpochMs: Long,
+        override val source: EventSource = EventSource.RPG
+    ) : HabitatEvent
+
     data class GambleResolved(
         val modeId: String,
         val won: Boolean,
@@ -265,6 +359,15 @@ sealed interface HabitatEvent {
         val usesGold: Boolean,
         override val timestampEpochMs: Long,
         override val source: EventSource = EventSource.GAMBLING
+    ) : HabitatEvent
+
+    data class WrappedGenerated(
+        val periodKind: String,
+        val periodKey: String,
+        val dataCoverageCount: Int,
+        val hasAnyRealData: Boolean,
+        override val timestampEpochMs: Long,
+        override val source: EventSource = EventSource.RPG
     ) : HabitatEvent
 
     data class IntegrationActivated(

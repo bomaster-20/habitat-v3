@@ -15,12 +15,36 @@ import com.habitat.companion.v3.core.domain.model.ThemeMode
 import com.habitat.companion.v3.core.domain.onboarding.CelebrationStyle
 import com.habitat.companion.v3.core.domain.onboarding.HabitatModuleId
 import com.habitat.companion.v3.core.domain.onboarding.OnboardingState
+import com.habitat.companion.v3.core.domain.rpg.ActiveBossState
+import com.habitat.companion.v3.core.domain.rpg.BossConfig
+import com.habitat.companion.v3.core.domain.rpg.BossDamageRecord
 import com.habitat.companion.v3.core.domain.rpg.BossState
+import com.habitat.companion.v3.core.domain.rpg.BossStoryPack
 import com.habitat.companion.v3.core.domain.rpg.DungeonRunState
 import com.habitat.companion.v3.core.domain.rpg.HabitatTask
 import com.habitat.companion.v3.core.domain.rpg.RelicRarity
 import com.habitat.companion.v3.core.domain.rpg.RelicReward
+import com.habitat.companion.v3.core.domain.rpg.RpgLedgerEntry
+import com.habitat.companion.v3.core.domain.rpg.RpgRewardConfig
 import com.habitat.companion.v3.core.domain.rpg.TaskSubtask
+import com.habitat.companion.v3.core.domain.rpg.dungeon.DungeonConfig
+import com.habitat.companion.v3.core.domain.rpg.dungeon.DungeonFloorGraph
+import com.habitat.companion.v3.core.domain.rpg.dungeon.DungeonMoveRecord
+import com.habitat.companion.v3.core.domain.rpg.combat.CombatConfig
+import com.habitat.companion.v3.core.domain.rpg.combat.CombatHistoryRecord
+import com.habitat.companion.v3.core.domain.rpg.combat.CombatSessionState
+import com.habitat.companion.v3.core.domain.rpg.combat.PermadeathSnapshot
+import com.habitat.companion.v3.core.domain.rpg.dungeon.PendingNodeTrigger
+import com.habitat.companion.v3.core.domain.rpg.gambling.BlackjackHandState
+import com.habitat.companion.v3.core.domain.rpg.gambling.GamblingConfig
+import com.habitat.companion.v3.core.domain.rpg.gambling.GamblingDailyCounters
+import com.habitat.companion.v3.core.domain.rpg.gambling.GamblingMode
+import com.habitat.companion.v3.core.domain.rpg.gambling.GamblingRoundRecord
+import com.habitat.companion.v3.core.domain.rpg.shop.OwnedRelic
+import com.habitat.companion.v3.core.domain.rpg.shop.ShopAndRelicConfig
+import com.habitat.companion.v3.core.domain.rpg.skills.SkillTreeConfig
+import com.habitat.companion.v3.core.domain.rpg.wrapped.WeeklyWrappedReport
+import com.habitat.companion.v3.core.domain.rpg.wrapped.YearlyWrappedReport
 import com.habitat.companion.v3.core.domain.synergy.SynergyId
 import com.habitat.companion.v3.core.domain.timebank.FreeWeekdayPassRecord
 import com.habitat.companion.v3.core.domain.timebank.TimeBankCategory
@@ -54,7 +78,23 @@ data class HabitatBackupDto(
     val timeBankConfig: TimeBankConfigBackupDto? = null,
     val warningDisplayConfig: WarningDisplayConfigBackupDto? = null,
     // Wave 1C additive optional field (schemaVersion remains 1 for full backward compatibility).
-    val onboardingState: OnboardingBackupDto? = null
+    val onboardingState: OnboardingBackupDto? = null,
+    // Wave 10A additive optional field (schemaVersion remains 1 for full backward compatibility).
+    val rpgCoreState: RpgCoreBackupDto? = null,
+    // Wave 10B additive optional field (schemaVersion remains 1 for full backward compatibility).
+    val rpgBossState: RpgBossBackupDto? = null,
+    // Wave 10C additive optional field (schemaVersion remains 1 for full backward compatibility).
+    val rpgDungeonState: RpgDungeonBackupDto? = null,
+    // Wave 10D additive optional field (schemaVersion remains 1 for full backward compatibility).
+    val rpgCombatState: RpgCombatBackupDto? = null,
+    // Wave 10E additive optional field (schemaVersion remains 1 for full backward compatibility).
+    val rpgSkillTreeState: RpgSkillTreeBackupDto? = null,
+    // Wave 10F additive optional field (schemaVersion remains 1 for full backward compatibility).
+    val rpgShopState: RpgShopBackupDto? = null,
+    // Wave 10G additive optional field (schemaVersion remains 1 for full backward compatibility).
+    val rpgGamblingState: RpgGamblingBackupDto? = null,
+    // Wave 10H additive optional field (schemaVersion remains 1 for full backward compatibility).
+    val rpgWrappedState: RpgWrappedBackupDto? = null
 ) {
     companion object {
         const val CURRENT_SCHEMA_VERSION: Int = 1
@@ -533,3 +573,140 @@ data class OnboardingBackupDto(
         )
     }
 }
+
+/**
+ * Additive Wave 10A RPG Core backup payload (zero poison keys; synthetic entries stripped on export).
+ */
+@Serializable
+data class RpgCoreBackupDto(
+    val rewardConfig: RpgRewardConfig = RpgRewardConfig(),
+    val ledgerEntries: List<RpgLedgerEntry> = emptyList(),
+    val seenReferenceIds: List<String> = emptyList(),
+    val lastResetEpochMs: Long? = null
+) {
+    fun realEntriesOnly(): List<RpgLedgerEntry> = ledgerEntries.filterNot { it.isSyntheticDev }
+
+    companion object {
+        fun fromState(
+            rewardConfig: RpgRewardConfig,
+            ledgerEntries: List<RpgLedgerEntry>,
+            seenReferenceIds: Set<String>,
+            lastResetEpochMs: Long?
+        ) = RpgCoreBackupDto(
+            rewardConfig = rewardConfig.sanitized(),
+            ledgerEntries = ledgerEntries.filterNot { it.isSyntheticDev },
+            seenReferenceIds = seenReferenceIds.toList(),
+            lastResetEpochMs = lastResetEpochMs
+        )
+    }
+}
+
+/**
+ * Additive Wave 10B Boss Roster & Story Pack backup payload (zero poison keys; synthetic state excluded).
+ */
+@Serializable
+data class RpgBossBackupDto(
+    val config: BossConfig = BossConfig(),
+    val customStoryPack: BossStoryPack? = null,
+    val activeBossState: ActiveBossState? = null,
+    val defeatedBossIds: List<String> = emptyList(),
+    val prestigeCycle: Int = 0,
+    val lastRetaliationDateIso: String? = null,
+    val recentDamageLog: List<BossDamageRecord> = emptyList(),
+    val seenDamageRefs: List<String> = emptyList()
+)
+
+/**
+ * Additive Wave 10C Procedural Dungeon backup payload (zero poison keys; synthetic state excluded).
+ */
+@Serializable
+data class RpgDungeonBackupDto(
+    val config: DungeonConfig = DungeonConfig(),
+    val activeGraph: DungeonFloorGraph? = null,
+    val currentNodeId: String? = null,
+    val movePointsBalance: Int = 0,
+    val pendingTrigger: PendingNodeTrigger? = null,
+    val moveHistory: List<DungeonMoveRecord> = emptyList(),
+    val seenStaminaRefs: List<String> = emptyList(),
+    val completedFloorKeys: List<String> = emptyList()
+)
+
+/**
+ * Additive Wave 10D Dungeon Combat & 48h Permadeath backup payload (zero poison keys; synthetic excluded).
+ */
+@Serializable
+data class RpgCombatBackupDto(
+    val config: CombatConfig = CombatConfig(),
+    val activeSession: CombatSessionState? = null,
+    val permadeathSnapshot: PermadeathSnapshot = PermadeathSnapshot(),
+    val pendingRelicShardsBanked: Int = 0,
+    val recentHistory: List<CombatHistoryRecord> = emptyList(),
+    val seenCombatRefs: List<String> = emptyList(),
+    val seenRecoveryRefs: List<String> = emptyList()
+)
+
+/**
+ * Additive Wave 10E 5-Branch Skill Tree backup payload (zero poison keys; synthetic excluded).
+ */
+@Serializable
+data class RpgSkillTreeBackupDto(
+    val config: SkillTreeConfig = SkillTreeConfig(),
+    val unlockedNodeIds: List<String> = emptyList(),
+    val respecCount: Int = 0,
+    val lastUpdatedEpochMs: Long? = null
+)
+
+/**
+ * Additive Wave 10F Shop, Relic Shards & Forging backup payload (zero poison keys; synthetic excluded).
+ */
+@Serializable
+data class RpgShopBackupDto(
+    val config: ShopAndRelicConfig = ShopAndRelicConfig(),
+    val relicShardsBalance: Int = 0,
+    val lastSeenCombatShardBank: Int = 0,
+    val inventoryByItemId: Map<String, Int> = emptyMap(),
+    val ownedRelics: Map<String, OwnedRelic> = emptyMap(),
+    val equippedRelicIds: List<String> = emptyList(),
+    val scoutChargesActive: Boolean = false,
+    val combatTonicCharges: Int = 0,
+    val claimedChestRefs: List<String> = emptyList(),
+    val totalPurchasesCount: Int = 0,
+    val totalForgesCount: Int = 0,
+    val totalSalvagesCount: Int = 0,
+    val lastUpdatedEpochMs: Long? = null
+)
+
+/**
+ * Additive Wave 10G Isolated Virtual Gambling backup payload.
+ * Excludes synthetic Dev Lab state and preserves active `pausedUntilEpochMs` self-exclusion.
+ */
+@Serializable
+data class RpgGamblingBackupDto(
+    val config: GamblingConfig = GamblingConfig(),
+    val pausedUntilEpochMs: Long? = null,
+    val dailyCounters: GamblingDailyCounters = GamblingDailyCounters(),
+    val activeBlackjackHand: BlackjackHandState? = null,
+    val recentHistory: List<GamblingRoundRecord> = emptyList(),
+    val seenRequestIds: List<String> = emptyList(),
+    val lifetimeRounds: Int = 0,
+    val lifetimeWins: Int = 0,
+    val lifetimeLosses: Int = 0,
+    val lifetimePushes: Int = 0,
+    val lifetimeNetGoldDelta: Int = 0,
+    val lifetimeNetMinutesDelta: Int = 0,
+    val roundsByMode: Map<GamblingMode, Int> = emptyMap(),
+    val lastUpdatedEpochMs: Long? = null
+)
+
+/**
+ * Additive Wave 10H Weekly 7-Stat & Yearly 14-Page Wrapped backup payload.
+ * Contains strictly pre-sanitized summaries; synthetic Dev Lab reports are never persisted or exported.
+ */
+@Serializable
+data class RpgWrappedBackupDto(
+    val latestWeekly: WeeklyWrappedReport? = null,
+    val latestYearly: YearlyWrappedReport? = null,
+    val archivedWeekReports: Map<String, WeeklyWrappedReport> = emptyMap(),
+    val lastDiffKey: String? = null,
+    val lastGeneratedEpochMs: Long? = null
+)

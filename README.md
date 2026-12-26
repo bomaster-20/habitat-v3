@@ -32,14 +32,14 @@ Local-first Android companion hub for focused study, habit execution, grounded R
 | **7** | Phase 2 — Integrations | Health Connect `1.1.0` (`getSdkStatus` fix, foreground-only reads) | `[x]` |
 | **8** | Phase 2 — Integrations | openGym (Play Store/GitHub parity + SAF folder + HC bridge) | `[x]` |
 | **9** | Phase 2 — Integrations | Egypt Finance Engine (EN/AR minor-unit parser, BiDi fix, `exported="true"` listener, `±5m` dedup & Cinema hook) | `[x]` |
-| **10A** | Phase 3 — RPG Engines | Shared RPG Core & Economy Spine (zero UI yet) | `[ ]` |
-| **10B** | Phase 3 — RPG Engines | 52-Boss / Acts / Mega Boss / JSON Story Pack Importer | `[ ]` |
-| **10C** | Phase 3 — RPG Engines | Procedural Dungeon Graph & Movement (synced tasks, zoom-out path log) | `[ ]` |
-| **10D** | Phase 3 — RPG Engines | Dungeon Combat, Critters & 2-Day Permadeath | `[ ]` |
-| **10E** | Phase 3 — RPG Engines | 5-Branch Skill Tree DAG | `[ ]` |
-| **10F** | Phase 3 — RPG Engines | Shop, Relic Shards & Forging | `[ ]` |
-| **10G** | Phase 3 — RPG Engines | Isolated Virtual Gambling (5 modes; Bum Time when RPG OFF, Gold + Bum Time when RPG ON) | `[ ]` |
-| **10H** | Phase 3 — RPG Engines | Weekly 7-stat + Yearly 14-page Wrapped Engine | `[ ]` |
+| **10A** | Phase 3 — RPG Engines | Shared RPG Core & Economy Spine (zero UI yet) | `[x]` |
+| **10B** | Phase 3 — RPG Engines | 52-Boss / Acts / Mega Boss / JSON Story Pack Importer | `[x]` |
+| **10C** | Phase 3 — RPG Engines | Procedural Dungeon Graph & Movement (synced tasks, zoom-out path log) | `[x]` |
+| **10D** | Phase 3 — RPG Engines | Dungeon Combat, Critters & 2-Day Permadeath | `[x]` |
+| **10E** | Phase 3 — RPG Engines | 5-Branch Skill Tree DAG | `[x]` |
+| **10F** | Phase 3 — RPG Engines | Shop, Relic Shards & Forging | `[x]` |
+| **10G** | Phase 3 — RPG Engines | Isolated Virtual Gambling (5 modes; Bum Time when RPG OFF, Gold + Bum Time when RPG ON) | `[x]` |
+| **10H** | Phase 3 — RPG Engines | Weekly 7-stat + Yearly 14-page Wrapped Engine | `[x]` |
 | **11** | Phase 4 — Glue | All 7 Cross-Integration Synergies + Live `ON_RESUME` Setup Builder State (only Curbox + AI Proof default ON) + `habitatv3://pair` QR sync extension | `[ ]` |
 | **12A** | Phase 5 — UI & Craft | Design System, Pure AMOLED / Warm Paper, V2 Theme Editor, Chrome, Flexible 3–8+ Tab Bar & Double-Tap Search Bubble | `[ ]` |
 | **12B** | Phase 5 — UI & Craft | Morphing Animated Tab Icons, Selectable Celebration Overlay, Wiggly Downloading Bar, 20s Friction Gate, Quote Studio & `?` Hints | `[ ]` |

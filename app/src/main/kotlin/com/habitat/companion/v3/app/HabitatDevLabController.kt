@@ -5,7 +5,21 @@ import com.habitat.companion.v3.core.data.ai.GeminiApiClient
 import com.habitat.companion.v3.core.data.friction.FrictionRepository
 import com.habitat.companion.v3.core.data.onboarding.OnboardingRepository
 import com.habitat.companion.v3.core.data.preferences.AppPreferencesRepository
+import com.habitat.companion.v3.core.data.rpg.RpgBossCoordinator
+import com.habitat.companion.v3.core.data.rpg.RpgCombatCoordinator
+import com.habitat.companion.v3.core.data.rpg.RpgCoreCoordinator
+import com.habitat.companion.v3.core.data.rpg.RpgDungeonCoordinator
+import com.habitat.companion.v3.core.data.rpg.RpgGamblingCoordinator
+import com.habitat.companion.v3.core.data.rpg.RpgShopCoordinator
+import com.habitat.companion.v3.core.data.rpg.RpgSkillTreeCoordinator
+import com.habitat.companion.v3.core.data.rpg.RpgWrappedCoordinator
 import com.habitat.companion.v3.core.data.timebank.TimeBankRepository
+import com.habitat.companion.v3.core.domain.rpg.BossDamageSource
+import com.habitat.companion.v3.core.domain.rpg.combat.CombatAction
+import com.habitat.companion.v3.core.domain.rpg.combat.CombatConfig
+import com.habitat.companion.v3.core.domain.rpg.dungeon.DungeonNodeType
+import com.habitat.companion.v3.core.domain.rpg.gambling.BlackjackAction
+import com.habitat.companion.v3.core.domain.rpg.gambling.GamblingMode
 import com.habitat.companion.v3.core.domain.ai.ExamGapFillerValidator
 import com.habitat.companion.v3.core.domain.ai.KnownExamModule
 import com.habitat.companion.v3.core.domain.ai.StudyProofVerdict
@@ -70,7 +84,15 @@ class HabitatDevLabController(
     private val fitnessPreferencesStore: FitnessPreferencesStore? = null,
     private val fitnessSyncCoordinator: FitnessSyncCoordinator? = null,
     private val financePreferencesStore: FinancePreferencesStore? = null,
-    private val financeAlertsSyncCoordinator: FinanceAlertsSyncCoordinator? = null
+    private val financeAlertsSyncCoordinator: FinanceAlertsSyncCoordinator? = null,
+    private val rpgCoreCoordinator: RpgCoreCoordinator? = null,
+    private val rpgBossCoordinator: RpgBossCoordinator? = null,
+    private val rpgDungeonCoordinator: RpgDungeonCoordinator? = null,
+    private val rpgCombatCoordinator: RpgCombatCoordinator? = null,
+    private val rpgSkillTreeCoordinator: RpgSkillTreeCoordinator? = null,
+    private val rpgShopCoordinator: RpgShopCoordinator? = null,
+    private val rpgGamblingCoordinator: RpgGamblingCoordinator? = null,
+    private val rpgWrappedCoordinator: RpgWrappedCoordinator? = null
 ) {
     val devLabEnabled = preferences.devLabEnabled
 
@@ -642,6 +664,222 @@ class HabitatDevLabController(
         else financeAlertsSyncCoordinator?.simulateFinanceBudgetCheck(dailyCapMinor, monthlyCapMinor, nowEpochMs, zoneId)
             ?: DevLabActionResult.Failed("FinanceAlertsSyncCoordinator is not configured")
 
+    suspend fun simulateRpgXpBurst(
+        amount: Int = 150,
+        gold: Int = 45,
+        nowEpochMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgCoreCoordinator?.simulateRpgXpBurst(amount, gold, nowEpochMs, zoneId)
+            ?: DevLabActionResult.Failed("RpgCoreCoordinator is not configured")
+
+    suspend fun simulateRpgGoldExchange(
+        requestId: String = "devlab_exchange_${System.currentTimeMillis()}",
+        nowEpochMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgCoreCoordinator?.simulateRpgGoldExchange(requestId, nowEpochMs, zoneId)
+            ?: DevLabActionResult.Failed("RpgCoreCoordinator is not configured")
+
+    suspend fun simulateRpgFrictionPenalty(
+        nowEpochMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgCoreCoordinator?.simulateRpgFrictionPenalty(nowEpochMs, zoneId)
+            ?: DevLabActionResult.Failed("RpgCoreCoordinator is not configured")
+
+    suspend fun simulateBossDamage(
+        source: BossDamageSource = BossDamageSource.MANUAL_DEV,
+        damageOverride: Int? = null,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgBossCoordinator?.simulateBossDamage(source, damageOverride, nowEpochMs)
+            ?: DevLabActionResult.Failed("RpgBossCoordinator is not configured")
+
+    suspend fun simulateMegaBossPromotion(
+        examWindowKey: String = "devlab_exam_week",
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgBossCoordinator?.simulateMegaBossPromotion(examWindowKey, nowEpochMs)
+            ?: DevLabActionResult.Failed("RpgBossCoordinator is not configured")
+
+    suspend fun simulateStoryPackImport(
+        sampleJson: String,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgBossCoordinator?.simulateStoryPackImport(sampleJson, nowEpochMs)
+            ?: DevLabActionResult.Failed("RpgBossCoordinator is not configured")
+
+    suspend fun simulateMissedHabitRetaliation(
+        missedCount: Int = 3,
+        nowEpochMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgBossCoordinator?.simulateMissedHabitRetaliation(missedCount, nowEpochMs, zoneId)
+            ?: DevLabActionResult.Failed("RpgBossCoordinator is not configured")
+
+    suspend fun simulateDungeonGenerate(
+        actIndex: Int = 1,
+        prestigeCycle: Int = 0
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgDungeonCoordinator?.simulateDungeonGenerate(actIndex, prestigeCycle)
+            ?: DevLabActionResult.Failed("RpgDungeonCoordinator is not configured")
+
+    suspend fun simulateDungeonGrantMovePoints(
+        points: Int = 3,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgDungeonCoordinator?.simulateDungeonGrantMovePoints(points, nowEpochMs)
+            ?: DevLabActionResult.Failed("RpgDungeonCoordinator is not configured")
+
+    suspend fun simulateDungeonStep(
+        targetNodeId: String? = null,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgDungeonCoordinator?.simulateDungeonStep(targetNodeId, nowEpochMs)
+            ?: DevLabActionResult.Failed("RpgDungeonCoordinator is not configured")
+
+    suspend fun simulateDungeonResolvePendingRoom(): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgDungeonCoordinator?.simulateDungeonResolvePendingRoom()
+            ?: DevLabActionResult.Failed("RpgDungeonCoordinator is not configured")
+
+    suspend fun simulateCombatStart(
+        nodeType: DungeonNodeType = DungeonNodeType.COMBAT,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgCombatCoordinator?.simulateCombatStart(nodeType, nowEpochMs)
+            ?: DevLabActionResult.Failed("RpgCombatCoordinator is not configured")
+
+    suspend fun simulateCombatTurn(
+        action: CombatAction = CombatAction.ATTACK,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgCombatCoordinator?.simulateCombatTurn(action, nowEpochMs)
+            ?: DevLabActionResult.Failed("RpgCombatCoordinator is not configured")
+
+    suspend fun simulateDownedRecoveryWindow(
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgCombatCoordinator?.simulateDownedRecoveryWindow(nowEpochMs)
+            ?: DevLabActionResult.Failed("RpgCombatCoordinator is not configured")
+
+    suspend fun simulatePermadeathDeadlineCheck(
+        advanceMs: Long = CombatConfig.DEFAULT_DOWNED_GRACE_WINDOW_MS + 1_000L,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgCombatCoordinator?.simulatePermadeathDeadlineCheck(advanceMs, nowEpochMs)
+            ?: DevLabActionResult.Failed("RpgCombatCoordinator is not configured")
+
+    suspend fun simulateSkillUnlock(
+        nodeId: String,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgSkillTreeCoordinator?.simulateSkillUnlock(nodeId, nowEpochMs)
+            ?: DevLabActionResult.Failed("RpgSkillTreeCoordinator is not configured")
+
+    suspend fun simulateSkillRespec(
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgSkillTreeCoordinator?.simulateSkillRespec(nowEpochMs)
+            ?: DevLabActionResult.Failed("RpgSkillTreeCoordinator is not configured")
+
+    suspend fun simulateSkillModifierPreview(): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgSkillTreeCoordinator?.simulateSkillModifierPreview()
+            ?: DevLabActionResult.Failed("RpgSkillTreeCoordinator is not configured")
+
+    suspend fun simulateShopBuyItem(
+        itemId: String = "item_hp_potion",
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgShopCoordinator?.simulateShopBuyItem(itemId, nowEpochMs)
+            ?: DevLabActionResult.Failed("RpgShopCoordinator is not configured")
+
+    suspend fun simulateChestClaim(
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgShopCoordinator?.simulateChestClaim(nowEpochMs)
+            ?: DevLabActionResult.Failed("RpgShopCoordinator is not configured")
+
+    suspend fun simulateRelicForge(
+        relicId: String? = null,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgShopCoordinator?.simulateRelicForge(relicId, nowEpochMs)
+            ?: DevLabActionResult.Failed("RpgShopCoordinator is not configured")
+
+    suspend fun simulateRelicEquipToggle(
+        relicId: String
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgShopCoordinator?.simulateRelicEquipToggle(relicId)
+            ?: DevLabActionResult.Failed("RpgShopCoordinator is not configured")
+
+    suspend fun simulateGamblingRound(
+        mode: GamblingMode = GamblingMode.COIN_FLIP,
+        wager: Int = 10,
+        seed: Long = 42L,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgGamblingCoordinator?.simulateGamblingRound(mode, wager, seed, nowEpochMs)
+            ?: DevLabActionResult.Failed("RpgGamblingCoordinator is not configured")
+
+    suspend fun simulateBlackjackHand(
+        action: BlackjackAction = BlackjackAction.STAND,
+        seed: Long = 99L,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgGamblingCoordinator?.simulateBlackjackHand(action, seed, nowEpochMs)
+            ?: DevLabActionResult.Failed("RpgGamblingCoordinator is not configured")
+
+    suspend fun simulateGamblingSafetyCapCheck(
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgGamblingCoordinator?.simulateGamblingSafetyCapCheck(nowEpochMs)
+            ?: DevLabActionResult.Failed("RpgGamblingCoordinator is not configured")
+
+    suspend fun simulateWeeklyWrapped(
+        sparse: Boolean = false,
+        nowEpochMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgWrappedCoordinator?.simulateWeeklyWrapped(sparse, nowEpochMs, zoneId)
+            ?: DevLabActionResult.Failed("RpgWrappedCoordinator is not configured")
+
+    suspend fun simulateYearlyWrapped(
+        year: Int = LocalDate.now(ZoneId.systemDefault()).year,
+        sparse: Boolean = false,
+        nowEpochMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): DevLabActionResult =
+        if (!preferences.devLabEnabled.first()) DevLabActionResult.Disabled()
+        else rpgWrappedCoordinator?.simulateYearlyWrapped(year, sparse, nowEpochMs, zoneId)
+            ?: DevLabActionResult.Failed("RpgWrappedCoordinator is not configured")
+
     suspend fun resetSyntheticDevData(): DevLabActionResult {
         if (!preferences.devLabEnabled.first()) return DevLabActionResult.Disabled()
         val timeBankDeleted = timeBankRepository.clearSyntheticDevEntries()
@@ -655,8 +893,16 @@ class HabitatDevLabController(
         val healthCleared = healthPreferencesStore?.clearSyntheticHealthState() ?: 0
         val fitnessCleared = fitnessPreferencesStore?.clearSyntheticFitnessState() ?: 0
         val financeCleared = financePreferencesStore?.clearSyntheticFinanceState() ?: 0
+        val rpgCleared = rpgCoreCoordinator?.clearSyntheticRpgState() ?: 0
+        val bossCleared = rpgBossCoordinator?.clearSyntheticBossState() ?: 0
+        val dungeonCleared = rpgDungeonCoordinator?.clearSyntheticDungeonState() ?: 0
+        val combatCleared = rpgCombatCoordinator?.clearSyntheticCombatState() ?: 0
+        val skillsCleared = rpgSkillTreeCoordinator?.clearSyntheticSkillTreeState() ?: 0
+        val shopCleared = rpgShopCoordinator?.clearSyntheticShopState() ?: 0
+        val gamblingCleared = rpgGamblingCoordinator?.clearSyntheticGamblingState() ?: 0
+        val wrappedCleared = rpgWrappedCoordinator?.clearSyntheticWrappedState() ?: 0
         return DevLabActionResult.Success(
-            summary = "Cleared synthetic Dev Lab rows, celebrations, Curbox, AI, tasks, calendar, Anki, Health, Fitness & Finance only",
+            summary = "Cleared synthetic Dev Lab rows, celebrations, Curbox, AI, tasks, calendar, Anki, Health, Fitness, Finance, RPG, Boss, Dungeon, Combat, Skills, Shop, Gambling & Wrapped only",
             details = mapOf(
                 "timeBankRowsDeleted" to timeBankDeleted.toString(),
                 "frictionRowsDeleted" to frictionDeleted.toString(),
@@ -668,7 +914,15 @@ class HabitatDevLabController(
                 "ankiCleared" to ankiCleared.toString(),
                 "healthCleared" to healthCleared.toString(),
                 "fitnessCleared" to fitnessCleared.toString(),
-                "financeCleared" to financeCleared.toString()
+                "financeCleared" to financeCleared.toString(),
+                "rpgCleared" to rpgCleared.toString(),
+                "bossCleared" to bossCleared.toString(),
+                "dungeonCleared" to dungeonCleared.toString(),
+                "combatCleared" to combatCleared.toString(),
+                "skillsCleared" to skillsCleared.toString(),
+                "shopCleared" to shopCleared.toString(),
+                "gamblingCleared" to gamblingCleared.toString(),
+                "wrappedCleared" to wrappedCleared.toString()
             )
         )
     }

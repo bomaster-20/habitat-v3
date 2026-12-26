@@ -14,11 +14,38 @@ import com.habitat.companion.v3.core.data.onboarding.DataStoreOnboardingReposito
 import com.habitat.companion.v3.core.data.onboarding.OnboardingRepository
 import com.habitat.companion.v3.core.data.preferences.AppPreferencesRepository
 import com.habitat.companion.v3.core.data.preferences.DataStoreAppPreferencesRepository
+import com.habitat.companion.v3.core.data.rpg.BossPreferencesStore
+import com.habitat.companion.v3.core.data.rpg.CombatPreferencesStore
+import com.habitat.companion.v3.core.data.rpg.DataStoreBossPreferencesStore
+import com.habitat.companion.v3.core.data.rpg.DataStoreCombatPreferencesStore
+import com.habitat.companion.v3.core.data.rpg.DataStoreDungeonPreferencesStore
+import com.habitat.companion.v3.core.data.rpg.DataStoreRpgPreferencesStore
+import com.habitat.companion.v3.core.data.rpg.DungeonPreferencesStore
+import com.habitat.companion.v3.core.data.rpg.RpgBossCoordinator
+import com.habitat.companion.v3.core.data.rpg.RpgCombatCoordinator
+import com.habitat.companion.v3.core.data.rpg.RpgCoreCoordinator
+import com.habitat.companion.v3.core.data.rpg.RpgDungeonCoordinator
+import com.habitat.companion.v3.core.data.rpg.DataStoreGamblingPreferencesStore
+import com.habitat.companion.v3.core.data.rpg.DataStoreShopPreferencesStore
+import com.habitat.companion.v3.core.data.rpg.DataStoreSkillTreePreferencesStore
+import com.habitat.companion.v3.core.data.rpg.DataStoreWrappedPreferencesStore
+import com.habitat.companion.v3.core.data.rpg.GamblingPreferencesStore
+import com.habitat.companion.v3.core.data.rpg.RpgGamblingCoordinator
+import com.habitat.companion.v3.core.data.rpg.RpgPreferencesStore
+import com.habitat.companion.v3.core.data.rpg.RpgShopCoordinator
+import com.habitat.companion.v3.core.data.rpg.RpgSkillTreeCoordinator
+import com.habitat.companion.v3.core.data.rpg.RpgWrappedCoordinator
+import com.habitat.companion.v3.core.data.rpg.ShopPreferencesStore
+import com.habitat.companion.v3.core.data.rpg.SkillTreePreferencesStore
+import com.habitat.companion.v3.core.data.rpg.WrappedPreferencesStore
 import com.habitat.companion.v3.core.data.security.LocalSecretVault
 import com.habitat.companion.v3.core.data.timebank.RoomTimeBankRepository
 import com.habitat.companion.v3.core.data.timebank.TimeBankRepository
 import com.habitat.companion.v3.core.domain.bus.DefaultHabitatEventBus
 import com.habitat.companion.v3.core.domain.bus.HabitatEventBus
+import com.habitat.companion.v3.core.domain.onboarding.HabitatModuleId
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import com.habitat.companion.v3.integration.anki.AndroidAnkiGateway
 import com.habitat.companion.v3.integration.anki.AnkiGateway
 import com.habitat.companion.v3.integration.anki.AnkiPreferencesStore
@@ -178,6 +205,130 @@ class HabitatAppContainer(context: Context) {
         repository = habitatRepository
     )
 
+    val rpgPreferencesStore: RpgPreferencesStore =
+        DataStoreRpgPreferencesStore(appContext)
+    val rpgCoreCoordinator: RpgCoreCoordinator = RpgCoreCoordinator(
+        preferencesStore = rpgPreferencesStore,
+        eventBus = eventBus,
+        isRpgEnabledProvider = {
+            HabitatModuleId.RPG_ENGINE in onboardingCoordinator.state.value.enabledModules
+        },
+        timeBankRepository = timeBankRepository,
+        frictionConsequencePolicyProvider = {
+            frictionRepository.consequencePolicy.first()
+        }
+    )
+
+    val bossPreferencesStore: BossPreferencesStore =
+        DataStoreBossPreferencesStore(appContext)
+    val rpgBossCoordinator: RpgBossCoordinator = RpgBossCoordinator(
+        preferencesStore = bossPreferencesStore,
+        rpgCoreCoordinator = rpgCoreCoordinator,
+        timeBankRepository = timeBankRepository,
+        eventBus = eventBus,
+        isRpgEnabledProvider = {
+            HabitatModuleId.RPG_ENGINE in onboardingCoordinator.state.value.enabledModules
+        },
+        frictionRepository = frictionRepository
+    )
+
+    val dungeonPreferencesStore: DungeonPreferencesStore =
+        DataStoreDungeonPreferencesStore(appContext)
+    val rpgDungeonCoordinator: RpgDungeonCoordinator = RpgDungeonCoordinator(
+        preferencesStore = dungeonPreferencesStore,
+        rpgCoreCoordinator = rpgCoreCoordinator,
+        bossActCycleProvider = {
+            val snap = rpgBossCoordinator.snapshot.value
+            snap.currentActIndex to snap.prestigeCycle
+        },
+        eventBus = eventBus,
+        isRpgEnabledProvider = {
+            HabitatModuleId.RPG_ENGINE in onboardingCoordinator.state.value.enabledModules
+        }
+    )
+
+    val combatPreferencesStore: CombatPreferencesStore =
+        DataStoreCombatPreferencesStore(appContext)
+    val rpgCombatCoordinator: RpgCombatCoordinator = RpgCombatCoordinator(
+        preferencesStore = combatPreferencesStore,
+        rpgCoreCoordinator = rpgCoreCoordinator,
+        rpgDungeonCoordinator = rpgDungeonCoordinator,
+        eventBus = eventBus,
+        isRpgEnabledProvider = {
+            HabitatModuleId.RPG_ENGINE in onboardingCoordinator.state.value.enabledModules
+        }
+    )
+
+    val skillTreePreferencesStore: SkillTreePreferencesStore =
+        DataStoreSkillTreePreferencesStore(appContext)
+    val rpgSkillTreeCoordinator: RpgSkillTreeCoordinator = RpgSkillTreeCoordinator(
+        preferencesStore = skillTreePreferencesStore,
+        rpgCoreCoordinator = rpgCoreCoordinator,
+        eventBus = eventBus,
+        isRpgEnabledProvider = {
+            HabitatModuleId.RPG_ENGINE in onboardingCoordinator.state.value.enabledModules
+        },
+        isRpgEnabledFlow = onboardingCoordinator.state.map {
+            HabitatModuleId.RPG_ENGINE in it.enabledModules
+        }
+    )
+
+    val shopPreferencesStore: ShopPreferencesStore =
+        DataStoreShopPreferencesStore(appContext)
+    val rpgShopCoordinator: RpgShopCoordinator = RpgShopCoordinator(
+        preferencesStore = shopPreferencesStore,
+        combatPreferencesStore = combatPreferencesStore,
+        rpgCoreCoordinator = rpgCoreCoordinator,
+        rpgDungeonCoordinator = rpgDungeonCoordinator,
+        rpgSkillTreeCoordinator = rpgSkillTreeCoordinator,
+        eventBus = eventBus,
+        isRpgEnabledProvider = {
+            HabitatModuleId.RPG_ENGINE in onboardingCoordinator.state.value.enabledModules
+        },
+        isRpgEnabledFlow = onboardingCoordinator.state.map {
+            HabitatModuleId.RPG_ENGINE in it.enabledModules
+        }
+    )
+
+    val gamblingPreferencesStore: GamblingPreferencesStore =
+        DataStoreGamblingPreferencesStore(appContext)
+    val rpgGamblingCoordinator: RpgGamblingCoordinator = RpgGamblingCoordinator(
+        preferencesStore = gamblingPreferencesStore,
+        rpgCoreCoordinator = rpgCoreCoordinator,
+        timeBankRepository = timeBankRepository,
+        eventBus = eventBus,
+        isRpgEnabledProvider = {
+            HabitatModuleId.RPG_ENGINE in onboardingCoordinator.state.value.enabledModules
+        },
+        isRpgEnabledFlow = onboardingCoordinator.state.map {
+            HabitatModuleId.RPG_ENGINE in it.enabledModules
+        }
+    )
+
+    val wrappedPreferencesStore: WrappedPreferencesStore =
+        DataStoreWrappedPreferencesStore(appContext)
+    val rpgWrappedCoordinator: RpgWrappedCoordinator = RpgWrappedCoordinator(
+        preferencesStore = wrappedPreferencesStore,
+        eventBus = eventBus,
+        enabledModulesProvider = { onboardingCoordinator.state.value.enabledModules },
+        timeBankRepository = timeBankRepository,
+        tasksPreferencesStore = tasksPreferencesStore,
+        calendarPreferencesStore = calendarPreferencesStore,
+        ankiPreferencesStore = ankiPreferencesStore,
+        healthPreferencesStore = healthPreferencesStore,
+        fitnessPreferencesStore = fitnessPreferencesStore,
+        financePreferencesStore = financePreferencesStore,
+        rpgPreferencesStore = rpgPreferencesStore,
+        rpgCoreCoordinator = rpgCoreCoordinator,
+        rpgBossCoordinator = rpgBossCoordinator,
+        rpgDungeonCoordinator = rpgDungeonCoordinator,
+        dungeonPreferencesStore = dungeonPreferencesStore,
+        rpgCombatCoordinator = rpgCombatCoordinator,
+        rpgSkillTreeCoordinator = rpgSkillTreeCoordinator,
+        rpgShopCoordinator = rpgShopCoordinator,
+        rpgGamblingCoordinator = rpgGamblingCoordinator
+    )
+
     val devLabController: HabitatDevLabController = HabitatDevLabController(
         preferences = preferencesRepository,
         timeBankRepository = timeBankRepository,
@@ -197,7 +348,15 @@ class HabitatAppContainer(context: Context) {
         fitnessPreferencesStore = fitnessPreferencesStore,
         fitnessSyncCoordinator = fitnessSyncCoordinator,
         financePreferencesStore = financePreferencesStore,
-        financeAlertsSyncCoordinator = financeAlertsSyncCoordinator
+        financeAlertsSyncCoordinator = financeAlertsSyncCoordinator,
+        rpgCoreCoordinator = rpgCoreCoordinator,
+        rpgBossCoordinator = rpgBossCoordinator,
+        rpgDungeonCoordinator = rpgDungeonCoordinator,
+        rpgCombatCoordinator = rpgCombatCoordinator,
+        rpgSkillTreeCoordinator = rpgSkillTreeCoordinator,
+        rpgShopCoordinator = rpgShopCoordinator,
+        rpgGamblingCoordinator = rpgGamblingCoordinator,
+        rpgWrappedCoordinator = rpgWrappedCoordinator
     )
 
     val spokeCoordinator: HabitatSpokeCoordinator = HabitatSpokeCoordinator(
