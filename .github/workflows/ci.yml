@@ -18,6 +18,11 @@ on:
         required: false
         default: false
         type: boolean
+      skip_checks:
+        description: "Skip unit tests & Android Lint for a fast APK-only friend/testing build"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -26,7 +31,7 @@ jobs:
   verify:
     name: Test, Lint & R8 Single-DEX Release
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     permissions:
       contents: read
     concurrency:
@@ -46,7 +51,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          # Use the open-source MIT caching provider (v6 default is proprietary)
+          # Open-source MIT caching provider (v6 default is proprietary)
           cache-provider: basic
           cache-read-only: ${{ github.event_name == 'pull_request' && github.ref != 'refs/heads/main' }}
 
@@ -54,13 +59,15 @@ jobs:
         run: chmod +x gradlew
 
       - name: Unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_checks) }}
+        run: ./gradlew :app:testDebugUnitTest --build-cache --stacktrace
 
       - name: Android Lint
-        run: ./gradlew :app:lintDebug --no-daemon --stacktrace
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_checks) }}
+        run: ./gradlew :app:lintDebug --build-cache --stacktrace
 
-      - name: Build R8-shrunk Release APK (unsigned)
-        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+      - name: Build R8-shrunk Release APK (built once for verify + release)
+        run: ./gradlew :app:assembleRelease --build-cache --stacktrace
 
       - name: Verify single-DEX constraint & APK size (release APK)
         shell: bash
@@ -103,21 +110,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Upload unsigned release APK
+      - name: Upload built release APK for downstream signing & artifact retention
         uses: actions/upload-artifact@v7
         with:
           name: habitat-v3-unsigned-release
           path: app/build/outputs/apk/release/*.apk
-          archive: false
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
 
   release:
-    name: Build, Sign & Publish New GitHub Release
+    name: Sign & Publish New GitHub Release
     needs: verify
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     permissions:
       contents: write
     concurrency:
@@ -130,19 +136,55 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up JDK 21
+      - name: Set up JDK 21 (for keytool & apksigner)
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Gradle
+      - name: Download built release APK from verify job (no duplicate build)
+        uses: actions/download-artifact@v7
+        with:
+          name: habitat-v3-unsigned-release
+          path: ${{ runner.temp }}/downloaded-release-apk
+
+      - name: Set up Gradle (only if optional debug APK requested)
+        if: github.event_name == 'workflow_dispatch' && inputs.include_debug_apk == true
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
+          cache-read-only: false
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+      - name: Ensure debug.keystore exists for debugConfig (only if optional debug APK requested)
+        id: debug_ks
+        if: github.event_name == 'workflow_dispatch' && inputs.include_debug_apk == true
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Matches app/build.gradle.kts signingConfigs.create("debugConfig")
+          if [ -f "debug.keystore" ]; then
+            echo "generated=false" >> "$GITHUB_OUTPUT"
+            echo "Existing debug.keystore found."
+          else
+            keytool -genkeypair -noprompt \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android
+            echo "generated=true" >> "$GITHUB_OUTPUT"
+            echo "Generated temporary ./debug.keystore for :app:assembleDebug."
+          fi
+
+      - name: Build optional debug APK (:app:assembleDebug)
+        if: github.event_name == 'workflow_dispatch' && inputs.include_debug_apk == true
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --build-cache --stacktrace
 
       - name: Resolve guaranteed unique release tag & app metadata
         id: meta
@@ -217,21 +259,15 @@ jobs:
 
           echo "Resolved unique release tag=${TAG} (versionName=${VERSION_NAME}, versionCode=${VERSION_CODE})"
 
-      - name: Build release APK (:app:assembleRelease)
-        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
-
-      - name: Build optional debug APK (:app:assembleDebug)
-        if: inputs.include_debug_apk == true
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
-
-      - name: Sign release APK (if all 4 secrets set), stage assets & SHA256SUMS
+      - name: Sign downloaded release APK, stage assets & SHA256SUMS
         id: stage
         shell: bash
         env:
           TAG: ${{ steps.meta.outputs.tag }}
           VERSION_NAME: ${{ steps.meta.outputs.version_name }}
           VERSION_CODE: ${{ steps.meta.outputs.version_code }}
-          INCLUDE_DEBUG: ${{ inputs.include_debug_apk == true && 'true' || 'false' }}
+          INCLUDE_DEBUG: ${{ github.event_name == 'workflow_dispatch' && inputs.include_debug_apk == true && 'true' || 'false' }}
+          SKIP_CHECKS: ${{ github.event_name == 'workflow_dispatch' && inputs.skip_checks == true && 'true' || 'false' }}
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
@@ -243,22 +279,28 @@ jobs:
           rm -rf "$STAGE_DIR"
           mkdir -p "$STAGE_DIR"
 
-          if [ -f "app/build/outputs/apk/release/app-release.apk" ]; then
-            RELEASE_SRC="app/build/outputs/apk/release/app-release.apk"
-          elif [ -f "app/build/outputs/apk/release/app-release-unsigned.apk" ]; then
-            RELEASE_SRC="app/build/outputs/apk/release/app-release-unsigned.apk"
-          else
-            RELEASE_SRC=$(find app/build/outputs/apk/release -maxdepth 2 -type f -name '*.apk' 2>/dev/null | sort | head -n 1 || true)
-          fi
-
+          RELEASE_SRC=$(find "${RUNNER_TEMP}/downloaded-release-apk" -maxdepth 3 -type f -name '*.apk' 2>/dev/null | sort | head -n 1 || true)
           if [ -z "$RELEASE_SRC" ] || [ ! -f "$RELEASE_SRC" ]; then
-            echo "::error::Release APK not found under app/build/outputs/apk/release/"
+            echo "::error::Downloaded release APK not found under ${RUNNER_TEMP}/downloaded-release-apk"
             exit 1
           fi
 
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          ZIPALIGN=$(find "${SDK_ROOT}/build-tools" -maxdepth 2 -type f -name zipalign 2>/dev/null | sort -V | tail -n 1 || true)
+          APKSIGNER=$(find "${SDK_ROOT}/build-tools" -maxdepth 2 -type f -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$ZIPALIGN" ] || [ -z "$APKSIGNER" ]; then
+            echo "::error::zipalign or apksigner not found under ${SDK_ROOT}/build-tools."
+            exit 1
+          fi
+
+          ALIGNED_APK="${RUNNER_TEMP}/habitat-release-aligned.apk"
+          if "$ZIPALIGN" -c 4 "$RELEASE_SRC" >/dev/null 2>&1; then
+            cp "$RELEASE_SRC" "$ALIGNED_APK"
+          else
+            "$ZIPALIGN" -p -f 4 "$RELEASE_SRC" "$ALIGNED_APK"
+          fi
+
           ATTACH_FILES=()
-          SIGNING_STATUS="UNSIGNED"
-          SIGNING_NOTE=""
 
           if [ -n "$RELEASE_KEYSTORE_BASE64" ] && \
              [ -n "$RELEASE_KEYSTORE_PASSWORD" ] && \
@@ -268,22 +310,8 @@ jobs:
             printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_PATH"
             chmod 600 "$KEYSTORE_PATH"
 
-            SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-            ZIPALIGN=$(find "${SDK_ROOT}/build-tools" -maxdepth 2 -type f -name zipalign 2>/dev/null | sort -V | tail -n 1 || true)
-            APKSIGNER=$(find "${SDK_ROOT}/build-tools" -maxdepth 2 -type f -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
-            if [ -z "$ZIPALIGN" ] || [ -z "$APKSIGNER" ]; then
-              echo "::error::zipalign or apksigner not found under ${SDK_ROOT}/build-tools."
-              exit 1
-            fi
-
-            ALIGNED_APK="${RUNNER_TEMP}/habitat-release-aligned.apk"
-            if "$ZIPALIGN" -c 4 "$RELEASE_SRC" >/dev/null 2>&1; then
-              cp "$RELEASE_SRC" "$ALIGNED_APK"
-            else
-              "$ZIPALIGN" -p -f 4 "$RELEASE_SRC" "$ALIGNED_APK"
-            fi
-
-            OUT_APK="${STAGE_DIR}/habitat-v3-${TAG}-release.apk"
+            OUT_NAME="habitat-v3-${TAG}-release.apk"
+            OUT_APK="${STAGE_DIR}/${OUT_NAME}"
             "$APKSIGNER" sign \
               --ks "$KEYSTORE_PATH" \
               --ks-key-alias "$RELEASE_KEY_ALIAS" \
@@ -293,19 +321,46 @@ jobs:
               "$ALIGNED_APK"
 
             "$APKSIGNER" verify --verbose "$OUT_APK"
-            rm -f "$ALIGNED_APK"
-
-            ATTACH_FILES+=("habitat-v3-${TAG}-release.apk")
             SIGNING_STATUS="SIGNED"
             SIGNING_NOTE="Signed and verified with \`apksigner\` using repository release keystore secrets."
           else
-            OUT_APK="${STAGE_DIR}/habitat-v3-${TAG}-release-unsigned.apk"
-            cp "$RELEASE_SRC" "$OUT_APK"
-            ATTACH_FILES+=("habitat-v3-${TAG}-release-unsigned.apk")
-            SIGNING_STATUS="UNSIGNED"
-            SIGNING_NOTE="**UNSIGNED (not installable on Android until the 4 signing secrets are added: \`RELEASE_KEYSTORE_BASE64\`, \`RELEASE_KEYSTORE_PASSWORD\`, \`RELEASE_KEY_ALIAS\`, \`RELEASE_KEY_PASSWORD\`).**"
-            echo "::warning::Signing secrets missing — publishing UNSIGNED APK (${OUT_APK}). Not installable on Android until all 4 signing secrets are configured."
+            # Fallback: sign the R8 release APK with the debug key so every run is directly installable
+            if [ -f "debug.keystore" ]; then
+              DEBUG_KS="debug.keystore"
+            elif [ -f "${HOME}/.android/debug.keystore" ]; then
+              DEBUG_KS="${HOME}/.android/debug.keystore"
+            else
+              DEBUG_KS="${RUNNER_TEMP}/habitat-debug-fallback.keystore"
+              keytool -genkeypair -noprompt \
+                -storetype PKCS12 \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US" \
+                -keystore "$DEBUG_KS" \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android
+            fi
+
+            OUT_NAME="habitat-v3-${TAG}-release-debugsigned.apk"
+            OUT_APK="${STAGE_DIR}/${OUT_NAME}"
+            "$APKSIGNER" sign \
+              --ks "$DEBUG_KS" \
+              --ks-key-alias androiddebugkey \
+              --ks-pass pass:android \
+              --key-pass pass:android \
+              --out "$OUT_APK" \
+              "$ALIGNED_APK"
+
+            "$APKSIGNER" verify --verbose "$OUT_APK"
+            SIGNING_STATUS="SIGNED WITH DEBUG KEY"
+            SIGNING_NOTE="SIGNED WITH DEBUG KEY — installable for friend/testing sideloads; updates across runs require the same persistent keystore."
+            echo "::warning::Release signing secrets not set — ${SIGNING_NOTE}"
           fi
+
+          rm -f "$ALIGNED_APK"
+          ATTACH_FILES+=("$OUT_NAME")
 
           if [ "$INCLUDE_DEBUG" = "true" ]; then
             DEBUG_SRC=$(find app/build/outputs/apk/debug -maxdepth 2 -type f -name '*.apk' 2>/dev/null | sort | head -n 1 || true)
@@ -330,8 +385,8 @@ jobs:
           {
             echo "## Habitat Companion V3 — \`${TAG}\`"
             echo ""
-            if [ "$SIGNING_STATUS" = "UNSIGNED" ]; then
-              echo "> **WARNING:** This release APK is **UNSIGNED** and **not installable on Android** until the 4 signing secrets are added."
+            if [ "$SIGNING_STATUS" = "SIGNED WITH DEBUG KEY" ]; then
+              echo "> **${SIGNING_NOTE}**"
               echo ""
             fi
             echo "| Field | Value |"
@@ -339,6 +394,7 @@ jobs:
             echo "| Commit SHA | \`${GITHUB_SHA}\` |"
             echo "| Version | \`${VERSION_NAME}\` (\`versionCode ${VERSION_CODE}\`) |"
             echo "| R8 Shrinking | Enabled (\`isMinifyEnabled = true\`, \`${DEX_COUNT}\` DEX) |"
+            echo "| Verification Checks | $([ "$SKIP_CHECKS" = "true" ] && echo "Skipped (\`skip_checks=true\`)" || echo "Unit tests + Android Lint passed") |"
             echo "| Signing Status | **${SIGNING_STATUS}** |"
             echo "| Release APK Size | \`${SIZE_BYTES}\` bytes |"
             if [ "$INCLUDE_DEBUG" = "true" ]; then
@@ -356,12 +412,13 @@ jobs:
 
           {
             echo "### Release Published — \`${TAG}\` (${SIGNING_STATUS})"
-            if [ "$SIGNING_STATUS" = "UNSIGNED" ]; then
-              echo "> **WARNING:** UNSIGNED APK — not installable on Android until the 4 signing secrets are added."
+            if [ "$SIGNING_STATUS" = "SIGNED WITH DEBUG KEY" ]; then
+              echo "> **${SIGNING_NOTE}**"
             fi
             echo "- Commit: \`${GITHUB_SHA}\`"
             echo "- Version: \`${VERSION_NAME}\` (\`versionCode ${VERSION_CODE}\`)"
             echo "- DEX count: \`${DEX_COUNT}\`"
+            echo "- Checks skipped: \`${SKIP_CHECKS}\`"
             echo ""
             echo '```text'
             cat "${STAGE_DIR}/SHA256SUMS.txt"
@@ -371,7 +428,6 @@ jobs:
           {
             echo "stage_dir=${STAGE_DIR}"
             echo "notes_file=${NOTES_FILE}"
-            echo "signing_status=${SIGNING_STATUS}"
             echo "attach_files=$(IFS=' '; echo "${ATTACH_FILES[*]}")"
           } >> "$GITHUB_OUTPUT"
 
@@ -400,9 +456,17 @@ jobs:
             --generate-notes \
             --latest
 
-      - name: Clean up temporary release keystore
+      - name: Clean up temporary keystores and artifacts
         if: always()
         shell: bash
+        env:
+          GENERATED_DEBUG_KS: ${{ steps.debug_ks.outputs.generated }}
         run: |
-          rm -f "${RUNNER_TEMP}/habitat-release.jks" "${RUNNER_TEMP}/habitat-release-aligned.apk"
-          echo "Cleaned up temporary release keystore/artifacts from RUNNER_TEMP."
+          rm -f "${RUNNER_TEMP}/habitat-release.jks" \
+                "${RUNNER_TEMP}/habitat-debug-fallback.keystore" \
+                "${RUNNER_TEMP}/habitat-release-aligned.apk"
+          if [ "${GENERATED_DEBUG_KS}" = "true" ] && [ -f "debug.keystore" ]; then
+            rm -f "debug.keystore"
+            echo "Removed temporary CI-generated ./debug.keystore."
+          fi
+          echo "Cleaned up temporary keystores/artifacts from RUNNER_TEMP."
