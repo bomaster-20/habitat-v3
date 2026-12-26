@@ -2,6 +2,46 @@
 
 All notable changes to **Habitat Companion V3** (`com.habitat.companion.v3`) are documented here.
 
+## [Unreleased] — Wave 12H (True Tablet Multi-Pane Scaling & Final S21 FE / Honor Pad 10 QA)
+
+Completed **Phase 5 — UI & Craft** with container-measured (`BoxWithConstraints`) responsive multi-pane tablet scaling, two real shell layout fixes (unclamping `EXPANDED` multi-pane workspaces & removing double horizontal padding on `360.dp` phones), a mid-wipe rapid-tap fix in `DungeonMapCanvas.kt`, and full code-level QA across all Phase 5 screens. Zero new third-party dependencies, all `14` frozen Phase 1–4 files + `SynergyHookBridge.kt` (`80`) + `MainActivity.kt` (`317`) + `HabitatDatabase.kt` (`368`, **v6**) + `AndroidManifest.xml` (`16` `<uses-permission>`) untouched, and **`421/421`** unit tests passing across **`96`** XML suites (`+9` new tests).
+
+### Added
+- `core/ui/layout/HabitatWindowLayoutSpec.kt` (`227` lines): pure-Kotlin viewport metrics, `computePaneLayout`, `resolveGridColumns`, `resolveReadableMaxWidthDp`, `resolveChromeMode`, `shouldCollapseNavRail`, `computeRoomCanvasScaleCheck`, and `contentRoleForRoute` (zero `android.*` imports).
+- `feature/rpg/JourneyAdaptiveLayout.kt` (`94` lines): container-measured `EXPANDED` two-pane (`0.44f`/`0.56f`) shell for `JourneyScreen`.
+- `test/.../core/ui/layout/HabitatWindowLayoutSpecTest.kt` (`197` lines, `9` tests): full S21 FE + Honor Pad 10 viewport matrix, auto-hide overrides (all `7` 12B + `6` 12C routes), integer pixel-room scale checks, and defensive edge cases.
+
+### Changed
+- **Shell & Adaptive Primitives:** `HabitatAdaptiveLayout.kt` (`259` lines — added `allowFullWidthContent`, `HabitatTwoPaneLayout`, `HabitatReadableContainer`, `HabitatResponsiveCardGrid`), `HabitatNavChrome.kt` (`422` lines — added `forceCollapsed` for `MEDIUM` `80.dp` rail), `HabitatNavigationHost.kt` (`1,223` lines — wired `windowMetrics`, per-route width caps, `allowFullWidthContent = true`, and `forceCollapsed`).
+- **Phase 5 Screens:** `JourneyScreen.kt` (`1,100` lines — `EXPANDED` two-pane + `JourneyTab` `maxLines = 2, softWrap = true`), `CombatArenaScreen.kt` (`457` lines — `0.38f`/`0.62f` two-pane + hero readout), `SkillTreeScreen.kt` (`733` lines — `EXPANDED` `0.60f`/`0.40f` inline inspector + `ModalBottomSheet` fallback), `ShopAndForgeScreen.kt` (`520` lines — opt-in `MEDIUM`/`EXPANDED` `0.58f`/`0.42f` two-pane + responsive catalog grid), `WrappedViewerScreen.kt` (`526` lines — Weekly `1`/`2`/`3`-col grid + Yearly `<= 540.dp` poster & `EXPANDED` page-jumper rail), `GamblingFairPlayScreen.kt` (`394` lines — centered `560.dp` readable cap, neutral `OPTED_OUT`, `applyMultipliers = false`), `SynergyDiscoveryScreen.kt` (`207` lines — `1`/`2`/`3`-col responsive grid).
+- **QA Fix:** `DungeonMapCanvas.kt` (`412` lines) resumes smoothly from active `wipeProgress` on rapid mid-wipe node taps and swaps strictly to the latest `targetNodeId`.
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (**Appendix AD**), and ADR-0002.
+
+## [Unreleased] — Wave 12G.5 (5-Hook Live Integration Pass)
+
+Wired the `5` parked runtime hooks cleanly via a late-bound cycle-safe `SynergyHookBridge` and ambient `LocalCanonicalSkillTreeBinding`, preserving all internal algorithms, payout math, RNG, Room DAOs, friction rules, and persisted config states unchanged. `RpgGamblingCoordinator` (`641` lines) remains strictly excluded (`applyMultipliers = false`, `gamblingEnabled = false` default), `JourneyScreen.kt` (`1,108` lines) and all pixel/dungeon/wrapped/gambling visual files remain untouched, Room remains frozen at **v6 (`6.json`)**, manifest at **`16`** `<uses-permission>`, zero new third-party dependencies, and **`412/412`** unit tests passing across **`95`** XML suites (`+4` new Wave 12G.5 tests).
+
+### Added
+- `core/ui/synergy/SynergyHookBridge.kt` (`80` lines): pure-Kotlin `@Volatile` late-bound cycle-safe bridge connecting `effectiveRewardConfig`, `effectiveBossConfig`, `effectiveDungeonConfig`, and `effectiveCombatConfig`, falling back to `base.sanitized()` when unbound or when Synergy/RPG is disabled.
+- `test/.../core/ui/synergy/SynergyHookBridgeTest.kt` (`3` tests): unbound safe fallback, bound live vs. disabled-module neutrality & base immutability, and default `GamblingConfig().gamblingEnabled == false`.
+
+### Changed
+- **4 Minimal Read-Only Coordinator Hooks (no algorithm/RNG/DAO edits):**
+  - `RpgCoreCoordinator.kt` (`593` lines): defaulted `effectiveRewardConfigProvider: (RpgRewardConfig) -> RpgRewardConfig = { it }` read at `FrictionGateBypassed`, `EmergencyOverrideUsed`, `awardCustom`, and `applyStandardAward`.
+  - `RpgBossCoordinator.kt` (`713` lines): defaulted `effectiveBossConfigProvider: (BossConfig) -> BossConfig = { it }` read in `applyDamageFromSource`.
+  - `RpgDungeonCoordinator.kt` (`606` lines): defaulted `effectiveDungeonConfigProvider: (DungeonConfig) -> DungeonConfig = { it }` read in `resolveShrineRest` and `resolveTrapHazard`.
+  - `RpgCombatCoordinator.kt` (`582` lines): defaulted `effectiveCombatConfigProvider: (CombatConfig) -> CombatConfig = { it }` read in `performAction`, `evaluatePermadeathDeadline`, and `startEncounterInternal`.
+- **DI & Route Assembly (keeping `JourneyScreen.kt` untouched):**
+  - `HabitatAppContainer.kt` (`444` lines): instantiates `synergyHookBridge`, passes its `effective*Config` refs into the 4 coordinators, and binds them to `habitatSynergyCoordinator` in `init {}` after construction.
+  - `HabitatWave12CRoutes.kt` (`392` lines): forwards `liveHooksWired = container.synergyHookBridge.isBound` to `SynergyDiscoveryScreen` and adds `ProvideCanonicalSkillTreeBinding` collecting `rpgSkillTreeCoordinator.snapshot` + `onboardingCoordinator.state` with double-tap guard and exhaustive `SkillUnlockResult` inline + snackbar feedback.
+  - `HabitatNavigationHost.kt` (`1,198` lines): wraps `JourneyScreen(...)` in `ProvideCanonicalSkillTreeBinding(...)`.
+- **Honest Status Copy & Canonical Skill Tree UI Separation:**
+  - `SkillTreeScreen.kt` (`604` lines): adds `CanonicalSkillTreeBinding` / `LocalCanonicalSkillTreeBinding`, keeps legacy collapsible 3-branch Room unlock section strictly separate, surfaces inline + snackbar feedback and busy guards, and colors `"Live —"` vs. pending notes distinctly.
+  - `SynergyBoardMapper.kt` (`148` lines) & `SynergyDiscoveryScreen.kt` (`178` lines): add `LIVE_HOOK_NOTICE` gated on `liveHooksWired = false` default while keeping advisory-only and manual-proof disclaimers intact.
+  - `SkillTreeCanvasLayout.kt` (`352` lines): reports `ankiMasteryTag` and `financeDividendTag` as live only when `liveHooksWired == true`, while keeping `studyProofMasteryTag` explicitly marked `PENDING_CONSUMER_MASTERY_NOTICE` (unconsumed in `SynergyLiveEvaluator.kt`). `revealFullMapForScout` also remains unconsumed by map canvases.
+- **Tests (`+1` added, assertions expanded):** `SynergyBoardMapperTest.kt` (`+1` live-hook/disclaimer test) and `SkillTreeCanvasLayoutTest.kt` (per-tag `liveHooksWired = false/true` assertions).
+- Docs: synced `README.md`, `docs/DESIGN_BIBLE.md` (**Appendix AC**), and ADR-0002.
+
 ## [Unreleased] — Wave 12G (Pixel Dungeon Canvas, Stone-Brick Frame, Wipe & Zoom-Out Map)
 
 Upgraded `DungeonMapCanvas.kt` (`395` lines, preserving exact public signatures of `DungeonMapCanvas` and `DungeonMiniPathBar` so `JourneyScreen.kt` stays untouched at `1,108` lines) into a dual-mode pixel-art experience: deterministic `11×9` stone-brick framed `ROOM_VIEW` with blocky `<= 450 ms` midpoint-swapping wipe transitions and zoomable/pannable `FLOOR_MAP_OVERVIEW` with strict `TILE_FOG_SHROUD` fog-of-war. Zero edits to any of the `14` frozen Phase 1–4 files or `9` untouched UI/shell files, Room frozen at **v6 (`6.json`)**, manifest at **`16`** `<uses-permission>`, zero new third-party dependencies, and **`408/408`** unit tests passing (`+13` new Wave 12G tests).

@@ -52,7 +52,8 @@ class RpgCombatCoordinator(
     private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() },
     private val nowEpochMsProvider: () -> Long = { System.currentTimeMillis() },
     autoStartListener: Boolean = true,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val effectiveCombatConfigProvider: (CombatConfig) -> CombatConfig = { it }
 ) {
     private val actionMutex = Mutex()
 
@@ -154,7 +155,7 @@ class RpgCombatCoordinator(
             val res = CombatEngine.executeTurn(
                 session = current.activeSession,
                 action = action,
-                config = current.config,
+                config = effectiveCombatConfigProvider(current.config),
                 nowEpochMs = nowEpochMs
             )
             if (res is CombatTurnResult.Updated) {
@@ -184,7 +185,7 @@ class RpgCombatCoordinator(
             goldBalance = hero.goldBalance,
             maxHp = hero.maxHp,
             nowEpochMs = nowEpochMs,
-            config = current.config
+            config = effectiveCombatConfigProvider(current.config)
         )
 
         when (check) {
@@ -378,7 +379,7 @@ class RpgCombatCoordinator(
                 trigger = trigger,
                 graphId = graphId,
                 heroSnapshot = rpgCoreCoordinator.snapshot.value,
-                config = current.config,
+                config = effectiveCombatConfigProvider(current.config),
                 nowEpochMs = nowEpochMs
             ) ?: return@mutateAtomically current to null
             current.copy(activeSession = started) to started

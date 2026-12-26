@@ -181,7 +181,7 @@ Executed **only after** Waves 1–11 engines and tests are verified:
 | **12E** | Phase 5 — UI & Craft | Shop, Forging, Gambling Animations & Wrapped UI | `[x]` |
 | **12F** | Phase 5 — UI & Craft | **Pokémon R/S/E Pixel Art Asset & Sprite Pipeline** | `[x]` |
 | **12G** | Phase 5 — UI & Craft | **Pixel Dungeon Canvas, Stone-Brick Frame, Wipe & Zoom-Out Map** | `[x]` |
-| **12H** | Phase 5 — UI & Craft | True Tablet Multi-Pane Scaling & Final S21 FE / Honor Pad 10 QA | `[ ]` |
+| **12H** | Phase 5 — UI & Craft | True Tablet Multi-Pane Scaling & Final S21 FE / Honor Pad 10 QA | `[x]` |
 
 ---
 
@@ -884,4 +884,59 @@ All findings below were verified directly against files on disk during Wave 0 (`
 
 
 
+
+
+
+## Appendix AC — Wave 12G.5: 5-Hook Live Integration Pass
+
+- **Scope:** Wired the `5` parked runtime hooks purely at assembly/bridge boundaries before Wave 12H tablet scaling & QA. Zero payout math, RNG, Room DAO, friction, manifest (`16`), or DB schema (`v6` / `6.json`) changes; zero new dependencies.
+- **5 Wired Hooks:**
+  1. `RpgCoreCoordinator` (`593`) ← `synergyHookBridge::effectiveRewardConfig` ← `HabitatSynergyCoordinator::effectiveRewardConfig`
+  2. `RpgBossCoordinator` (`713`) ← `synergyHookBridge::effectiveBossConfig` ← `HabitatSynergyCoordinator::effectiveBossConfig`
+  3. `RpgDungeonCoordinator` (`606`) ← `synergyHookBridge::effectiveDungeonConfig` ← `HabitatSynergyCoordinator::effectiveDungeonConfig`
+  4. `RpgCombatCoordinator` (`582`) ← `synergyHookBridge::effectiveCombatConfig` ← `HabitatSynergyCoordinator::effectiveCombatConfig`
+  5. `SkillTreeContent.onUnlockCanonicalNode` (`SkillTreeScreen.kt` `604` via `LocalCanonicalSkillTreeBinding`) ← `ProvideCanonicalSkillTreeBinding` (`HabitatWave12CRoutes.kt` `392`, wrapped in `HabitatNavigationHost.kt` `1,198`) ← `RpgSkillTreeCoordinator::unlockNode` (`343`)
+- **Assembly & Safety Guarantees:**
+  - `SynergyHookBridge` (`80` lines, pure Kotlin, `@Volatile` late-bound) breaks constructor cycles in `HabitatAppContainer.kt` (`444` lines) and returns `base.sanitized()` when unbound or when `isSynergyEnabledProvider()` / `isRpgEnabledProvider()` is `false`.
+  - **Gambling Isolation:** `RpgGamblingCoordinator` (`641` lines) receives zero synergy hooks; `applyMultipliers = false` and `gamblingEnabled == false` default remain untouched.
+  - **Skill Tree ID Separation:** Canonical Wave 10E 25-node IDs (`DefaultSkillTreeCatalog`) stay isolated in `RpgSkillTreeCoordinator` persistence; collapsible legacy 3-branch Room unlocks stay untouched. `JourneyScreen.kt` (`1,108` lines) remains untouched.
+- **Per-Tag Downstream Consumer Truth:**
+  - `ankiMasteryTag`: **LIVE** (`SynergyLiveEvaluator.kt:114,118` → Hook #1 `recallXpDelta` + `bonusXp`).
+  - `financeDividendTag`: **LIVE** (`SynergyLiveEvaluator.kt:194,204` → Hook #1 `financeGoldDelta` + `bonusGold`).
+  - `reviewShieldActive`: **LIVE** (`SynergyLiveEvaluator.kt:113` → Hook #1 `recallXpDelta` `+0.03`; read-only on `TodayScreen`).
+  - `studyProofMasteryTag`: **PENDING CONSUMER** (forwarded at `HabitatSynergyCoordinator.kt:440`, never consumed in `SynergyLiveEvaluator.kt`).
+  - `revealFullMapForScout`: **PENDING CONSUMER** (computed at `SynergyLiveEvaluator.kt:495`, not read by `PixelFloorMapCanvas.kt` / `DungeonMapCanvas.kt`).
+  - `examLockdownRecommended` / `cinemaPassTokenEligible`: **ADVISORY ONLY** (zero Curbox lock bypass).
+  - `stagedVoiceProofDraftsCount`: **MANUAL REVIEW ONLY** (`autoApproved = false`).
+  - `warRoomSplitActive`: **READ-ONLY**.
+  - Note: `JourneyScreen.kt:287` conservatively passes `liveHooksWired = false` to `RpgMoodAndScreenMapper.synergyBuffBadges(...)` because `JourneyScreen.kt` was kept untouched.
+- **Verified Baseline:** `compile_applet` green; **`412/412`** unit tests passing across **`95`** XML suites (`+4` new tests: `SynergyHookBridgeTest` `3`, `SynergyBoardMapperTest` `+1`, plus expanded `SkillTreeCanvasLayoutTest` assertions). Remaining Phase 5 wave: **`12H`**.
+
+---
+
+## Appendix AD — Wave 12H True Tablet Multi-Pane Scaling & Final QA (Phase 5 Complete)
+
+- **Shared Pure-Kotlin Spec:** `core/ui/layout/HabitatWindowLayoutSpec.kt` (`227` lines, zero `android.*` imports, zero new dependencies — uses Compose built-in `BoxWithConstraints`).
+  - Breakpoints reuse `HabitatAdaptiveBreakpoints` (`COMPACT < 600 dp`, `MEDIUM 600..839 dp`, `EXPANDED >= 840 dp`) with `SHORT_HEIGHT_THRESHOLD_DP = 480`.
+  - Role width caps: `GAMBLING_CARD = 560 dp`, `WRAPPED_POSTER = 540 dp`, `DETAIL_PANE = 720 dp`, `STANDARD_FEED = null/800/960 dp`, `MULTI_PANE_WORKSPACE = null` (unclamped on `EXPANDED`).
+  - Navigation chrome: auto-hide always wins across all 3 width classes (all `7` Wave 12B + `6` Wave 12C route keys); `NavigationRail` collapses to `80.dp` on `MEDIUM` portrait/split via `forceCollapsed`.
+- **Two Real Pre-Existing Shell Defects Fixed:**
+  1. `HabitatAdaptiveScaffold` (`HabitatAdaptiveLayout.kt`) previously clamped single-child `EXPANDED` content to `680.dp` and `HabitatNavigationHost.kt` clamped all routes to `720.dp`; fixed via `allowFullWidthContent = true` and `MULTI_PANE_WORKSPACE`.
+  2. On `COMPACT` (`360.dp` S21 FE), `HabitatAdaptiveScaffold` added an extra `16.dp` horizontal padding around screens that already apply `tokens.contentPaddingDp` (`32.dp` per side); fixed by using `0.dp` horizontal padding when `allowFullWidthContent = true`.
+- **Multi-Pane Screen Upgrades:**
+  - `JourneyScreen.kt` (`1,100` lines) + `JourneyAdaptiveLayout.kt` (`94` lines): `EXPANDED` two-pane (`0.44f` left Town Sunlight hub / `0.56f` right Torchstone Cavern map+boss, Skill Tree, or Relics); `JourneyTab` labels allow `maxLines = 2, softWrap = true` for `1.3x–1.5x` font scales. `JourneyScreen.kt:287` keeps `liveHooksWired = false`.
+  - `CombatArenaScreen.kt` (`457` lines): `EXPANDED` two-pane (`0.38f` roster / `0.62f` arena) + hero summary card.
+  - `SkillTreeScreen.kt` (`733` lines): `EXPANDED` `0.60f`/`0.40f` `Row` with persistent inline `HabitatSectionCard` inspector (no `fillMaxHeight()` inside `LazyColumn`); `COMPACT`/`MEDIUM` retains `ModalBottomSheet` + `HabitatSheetFrame`.
+  - `ShopAndForgeScreen.kt` (`520` lines): `MEDIUM` (`>= 700.dp`, non-short-height) & `EXPANDED` two-pane (`0.58f`/`0.42f`) + responsive catalog grid.
+  - `WrappedViewerScreen.kt` (`526` lines): Weekly `1`/`2`/`3`-col `HabitatResponsiveCardGrid`; Yearly `<= 540.dp` `HabitatReadableContainer` + `EXPANDED` side-by-side summary/page-jumper rail.
+  - `GamblingFairPlayScreen.kt` (`394` lines): Centered `560.dp` `HabitatReadableContainer` (both `OPTED_OUT` and active list); zero upsells, zero auto-spin, `applyMultipliers = false`.
+  - `SynergyDiscoveryScreen.kt` (`207` lines): `1`/`2`/`3`-col `HabitatResponsiveCardGrid` for synergy cards (`1`/`2` for advisories) with `weight(1f)` status label.
+- **Code-Level QA & Read-Only Checks:**
+  - `DungeonMapCanvas.kt` (`412` lines): Fixed mid-wipe rapid node-tap flash by resuming smoothly from `wipeProgress` and swapping strictly to the latest `targetNodeId`.
+  - `FilterQuality.None`: verified across `6/6` `drawImage(` calls in `feature/rpg/`.
+  - `lintDebug`: **`0` errors** in Phase 5 / Wave 12H files (`1` pre-existing error outside Phase 5: `integration/curbox/CurboxTamperNotifier.kt:109` `[MissingPermission]` on `NotificationManagerCompat.notify`; `60` warnings across report, mostly `GradleDependency`/`UnusedResources`/`UseKtx`).
+  - R8 / ProGuard read-only note (`app/build.gradle.kts`, `app/proguard-rules.pro`): `release` enables `isMinifyEnabled = true` and `isShrinkResources = true`. `core.data.rpg.**` / `core.domain.rpg.**` / `core.data.synergy.**` / `core.domain.synergy.**` rely on generic `kotlinx.serialization` keep rules (`proguard-rules.pro:5-11`) rather than wildcard package keeps — verify with `assembleRelease` in future release QA (files untouched in Wave 12H).
+  - Pending consumer honesty preserved: `studyProofMasteryTag` and `revealFullMapForScout` remain `PENDING CONSUMER`.
+- **Verified Wave 12H Baseline:** `compile_applet` green; **`421/421`** unit tests passing across **`96`** XML suites (`+9` new tests in `HabitatWindowLayoutSpecTest`). All `14` frozen Phase 1–4 files, `SynergyHookBridge.kt` (`80`), `MainActivity.kt` (`317`), `HabitatDatabase.kt` (`368`, `version = 6`), and `AndroidManifest.xml` (`16` `<uses-permission>`) untouched.
+- **Physical-Device 5-Minute Smoke-Test Checklist (S21 FE & Honor Pad 10 PaperMatte):** (1) 120 Hz scroll/wipe smoothness, (2) PaperMatte outdoor contrast & glare, (3) Honor Choice stylus tap accuracy on dungeon nodes & skill tree, (4) real TalkBack swipe focus order across two-pane splits, (5) gesture-bar & cutout edge taps in portrait/split/landscape.
 

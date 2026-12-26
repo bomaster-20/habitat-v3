@@ -42,6 +42,7 @@ import com.habitat.companion.v3.core.data.security.LocalSecretVault
 import com.habitat.companion.v3.core.data.synergy.DataStoreSynergyPreferencesStore
 import com.habitat.companion.v3.core.data.synergy.HabitatSynergyCoordinator
 import com.habitat.companion.v3.core.data.synergy.SynergyPreferencesStore
+import com.habitat.companion.v3.core.ui.synergy.SynergyHookBridge
 import com.habitat.companion.v3.core.data.timebank.RoomTimeBankRepository
 import com.habitat.companion.v3.core.data.timebank.TimeBankRepository
 import com.habitat.companion.v3.core.domain.bus.DefaultHabitatEventBus
@@ -208,6 +209,12 @@ class HabitatAppContainer(context: Context) {
         repository = habitatRepository
     )
 
+    val synergyHookBridge: SynergyHookBridge = SynergyHookBridge(
+        isRpgEnabledProvider = {
+            HabitatModuleId.RPG_ENGINE in onboardingCoordinator.state.value.enabledModules
+        }
+    )
+
     val rpgPreferencesStore: RpgPreferencesStore =
         DataStoreRpgPreferencesStore(appContext)
     val rpgCoreCoordinator: RpgCoreCoordinator = RpgCoreCoordinator(
@@ -219,7 +226,8 @@ class HabitatAppContainer(context: Context) {
         timeBankRepository = timeBankRepository,
         frictionConsequencePolicyProvider = {
             frictionRepository.consequencePolicy.first()
-        }
+        },
+        effectiveRewardConfigProvider = synergyHookBridge::effectiveRewardConfig
     )
 
     val bossPreferencesStore: BossPreferencesStore =
@@ -232,7 +240,8 @@ class HabitatAppContainer(context: Context) {
         isRpgEnabledProvider = {
             HabitatModuleId.RPG_ENGINE in onboardingCoordinator.state.value.enabledModules
         },
-        frictionRepository = frictionRepository
+        frictionRepository = frictionRepository,
+        effectiveBossConfigProvider = synergyHookBridge::effectiveBossConfig
     )
 
     val dungeonPreferencesStore: DungeonPreferencesStore =
@@ -247,7 +256,8 @@ class HabitatAppContainer(context: Context) {
         eventBus = eventBus,
         isRpgEnabledProvider = {
             HabitatModuleId.RPG_ENGINE in onboardingCoordinator.state.value.enabledModules
-        }
+        },
+        effectiveDungeonConfigProvider = synergyHookBridge::effectiveDungeonConfig
     )
 
     val combatPreferencesStore: CombatPreferencesStore =
@@ -259,7 +269,8 @@ class HabitatAppContainer(context: Context) {
         eventBus = eventBus,
         isRpgEnabledProvider = {
             HabitatModuleId.RPG_ENGINE in onboardingCoordinator.state.value.enabledModules
-        }
+        },
+        effectiveCombatConfigProvider = synergyHookBridge::effectiveCombatConfig
     )
 
     val skillTreePreferencesStore: SkillTreePreferencesStore =
@@ -353,6 +364,16 @@ class HabitatAppContainer(context: Context) {
         rpgShopCoordinator = rpgShopCoordinator,
         rpgWrappedCoordinator = rpgWrappedCoordinator
     )
+
+    init {
+        // Late-bound read-only wiring (zero circular constructor init; RpgGamblingCoordinator excluded).
+        synergyHookBridge.bind(
+            effectiveReward = habitatSynergyCoordinator::effectiveRewardConfig,
+            effectiveBoss = habitatSynergyCoordinator::effectiveBossConfig,
+            effectiveDungeon = habitatSynergyCoordinator::effectiveDungeonConfig,
+            effectiveCombat = habitatSynergyCoordinator::effectiveCombatConfig
+        )
+    }
 
     val devLabController: HabitatDevLabController = HabitatDevLabController(
         preferences = preferencesRepository,

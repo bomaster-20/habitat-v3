@@ -105,10 +105,23 @@ open class CurboxTamperNotifier(
             .setContentIntent(pendingIntent)
             .build()
 
-        return runCatching {
-            NotificationManagerCompat.from(context).notify(event.id.hashCode(), notification)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        val notifier = NotificationManagerCompat.from(context)
+        if (!notifier.areNotificationsEnabled()) return false
+
+        return try {
+            notifier.notify(event.id.hashCode(), notification)
             true
-        }.getOrDefault(false)
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
     companion object {

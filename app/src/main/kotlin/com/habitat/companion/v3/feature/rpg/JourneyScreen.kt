@@ -8,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -228,18 +226,10 @@ fun JourneyScreen(
     val shakeOffsetPx = shakeAnim.value * kotlin.math.sin(shakeAnim.value * Math.PI.toFloat() * 6f) * 8f
 
     Box(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("journey_screen"),
-            contentPadding = PaddingValues(
-                start = tokens.contentPaddingDp,
-                end = tokens.contentPaddingDp,
-                top = tokens.contentPaddingDp,
-                bottom = tokens.contentPaddingDp + 96.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(tokens.itemGapDp + 4.dp)
-        ) {
+        JourneyAdaptiveLayout(
+            contentPaddingDp = tokens.contentPaddingDp,
+            itemGapDp = tokens.itemGapDp,
+            leftPaneItems = {
             // Header (TOWN_SUNLIGHT mood)
             item {
                 Row(
@@ -450,8 +440,8 @@ fun JourneyScreen(
                                     text = tab.label,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (active) colors.gold else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    softWrap = false,
+                                    maxLines = 2,
+                                    softWrap = true,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -459,7 +449,8 @@ fun JourneyScreen(
                     }
                 }
             }
-
+            },
+            rightPaneItems = {
             when (selectedTab) {
                 JourneyTab.MAP -> {
                     // 2D Procedural Dungeon Map card
@@ -929,7 +920,8 @@ fun JourneyScreen(
                     }
                 }
             }
-        }
+            }
+        )
 
         ParticleEmitter(
             burstKey = lastHitKey,

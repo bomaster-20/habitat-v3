@@ -61,4 +61,23 @@ class SynergyBoardMapperTest {
         assertEquals("Module Off", SynergyBoardMapper.statusLabel(SynergyRuntimeStatus.MODULE_DISABLED))
         assertEquals("Cooldown", SynergyBoardMapper.statusLabel(SynergyRuntimeStatus.COOLDOWN))
     }
+
+    @Test
+    fun boardWithLiveHooksWiredReportsLiveWithoutOverclaimingPendingConsumers() {
+        val snapshot = SynergySnapshot(
+            activeBuffs = SynergyTransientBuffs(
+                examLockdownRecommended = true,
+                cinemaPassTokenEligible = true,
+                stagedVoiceProofDraftsCount = 1
+            )
+        )
+        val board = SynergyBoardMapper.buildBoardState(snapshot, liveHooksWired = true)
+        assertEquals(SynergyBoardMapper.LIVE_HOOK_NOTICE, board.unwiredBuffNotice)
+        assertTrue(board.unwiredBuffNotice.contains("Live — active", ignoreCase = true))
+        assertTrue(board.unwiredBuffNotice.contains("Gambling stays isolated", ignoreCase = true))
+        assertTrue(board.unwiredBuffNotice.contains("studyProofMasteryTag", ignoreCase = false))
+        assertTrue(board.advisories.first { it.id == "exam_lockdown" }.body.contains("advisory only", ignoreCase = true))
+        assertTrue(board.advisories.first { it.id == "cinema_pass" }.body.contains("never overrides", ignoreCase = true))
+        assertTrue(board.advisories.first { it.id == "voice_drafts" }.body.contains("manual proof check", ignoreCase = true))
+    }
 }

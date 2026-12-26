@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,10 +46,12 @@ import androidx.compose.ui.unit.dp
 import com.habitat.companion.v3.core.design.components.HabitatSectionCard
 import com.habitat.companion.v3.core.design.components.HabitatSegmentedCard
 import com.habitat.companion.v3.core.design.components.HabitatSheetFrame
+import com.habitat.companion.v3.core.design.components.HabitatTwoPaneLayout
 import com.habitat.companion.v3.core.design.components.SegmentPosition
 import com.habitat.companion.v3.core.design.theme.HabitatShapeTokens
 import com.habitat.companion.v3.core.design.theme.HabitatSpacing
 import com.habitat.companion.v3.core.design.theme.HabitatTouchTargets
+import com.habitat.companion.v3.core.design.theme.HabitatWindowSizeClass
 import com.habitat.companion.v3.core.design.theme.LocalHabitatColors
 import com.habitat.companion.v3.core.design.theme.LocalHabitatStyleTokens
 import com.habitat.companion.v3.core.design.theme.TownSunlightPalette
@@ -60,6 +64,7 @@ import com.habitat.companion.v3.core.domain.rpg.skills.SkillBranch
 import com.habitat.companion.v3.core.domain.rpg.skills.SkillNodeDef
 import com.habitat.companion.v3.core.domain.rpg.skills.SkillTreeEngine
 import com.habitat.companion.v3.core.domain.rpg.skills.SkillTreeSnapshot
+import com.habitat.companion.v3.core.ui.layout.HabitatWindowLayoutSpec
 import com.habitat.companion.v3.core.ui.rpg.SkillTreeCanvasLayout
 
 enum class SkillTreeViewMode(val label: String) {
@@ -67,17 +72,22 @@ enum class SkillTreeViewMode(val label: String) {
     LIST("List")
 }
 
+data class CanonicalSkillTreeBinding(
+    val snapshot: SkillTreeSnapshot,
+    val rpgEngineEnabled: Boolean = true,
+    val isUnlockBusy: Boolean = false,
+    val lastFeedbackMessage: String? = null,
+    val synergyHooksWired: Boolean = false,
+    val onClearFeedback: () -> Unit = {},
+    val onUnlockNode: (String) -> Unit
+)
+
+val LocalCanonicalSkillTreeBinding = compositionLocalOf<CanonicalSkillTreeBinding?> { null }
+
 /**
- * Wave 12D Dual-View 5-Branch Skill Tree Screen (`TOWN_SUNLIGHT` mood).
- *
- * Primary experience renders the canonical Wave 10E 25-node 5-branch DAG via:
- * - Interactive pinch/pan radial [SkillTreeGraphCanvas] (`>= 48.dp` hit targets + Reset View)
- * - Accessible grouped [SkillTreeViewMode.LIST] view across all 5 branches
- * - [HabitatSheetFrame] node detail sheet with prerequisite checklist, exact cost (`tnum`),
- *   and honest pending-hook notices for mastery tags.
- *
- * Preserves backwards compatibility with Slice 5C legacy 3-branch Room unlocks inside an
- * explicit collapsible section so `JourneyScreen.kt` and `HabitatNavigationHost.kt` remain untouched.
+ * Wave 12D/12H Dual-View 5-Branch Skill Tree Screen (`TOWN_SUNLIGHT` mood).
+ * - `COMPACT`/`MEDIUM`: Canvas/List toggle + `ModalBottomSheet` inspector on tap.
+ * - `EXPANDED` (Honor Pad 10 landscape): two-pane `60%` tree / `40%` persistent inline inspector.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,9 +108,17 @@ fun SkillTreeContent(
     val canonicalIdSet = remember(canonicalNodes) { canonicalNodes.map { it.nodeId }.toSet() }
     val nodeById = remember(canonicalNodes) { canonicalNodes.associateBy { it.nodeId } }
 
+    val ambientBinding = LocalCanonicalSkillTreeBinding.current
+    val resolvedCanonicalSnapshot = canonicalSnapshot ?: ambientBinding?.snapshot
+    val resolvedUnlockCanonicalNode = onUnlockCanonicalNode ?: ambientBinding?.onUnlockNode
+    val rpgEngineEnabled = ambientBinding?.rpgEngineEnabled ?: true
+    val isUnlockBusy = ambientBinding?.isUnlockBusy == true
+    val lastFeedbackMessage = ambientBinding?.lastFeedbackMessage
+    val synergyHooksWired = ambientBinding?.synergyHooksWired == true
+
     // Never mix legacy 3-branch IDs into the canonical 5-branch DAG
-    val effectiveSnapshot = remember(canonicalSnapshot, unlockedSkillIds, totalEarnedPoints, canonicalNodes, canonicalIdSet) {
-        canonicalSnapshot ?: SkillTreeEngine.buildSnapshot(
+    val effectiveSnapshot = remember(resolvedCanonicalSnapshot, unlockedSkillIds, totalEarnedPoints, canonicalNodes, canonicalIdSet) {
+        resolvedCanonicalSnapshot ?: SkillTreeEngine.buildSnapshot(
             nodes = canonicalNodes,
             unlockedNodeIds = unlockedSkillIds.filterTo(mutableSetOf()) { it in canonicalIdSet },
             heroLevel = (totalEarnedPoints + 1).coerceAtLeast(1),
@@ -117,15 +135,26 @@ fun SkillTreeContent(
         )
     }
 
-    val liveCanonicalHookWired = onUnlockCanonicalNode != null
+    val liveCanonicalHookWired = resolvedUnlockCanonicalNode != null
     val inspectedNode = inspectedNodeId?.let { nodeById[it] }
+    var useInlineInspectorActive by remember { mutableStateOf(false) }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("skill_tree_section"),
-        verticalArrangement = Arrangement.spacedBy(HabitatSpacing.Md)
+            .testTag("skill_tree_section")
     ) {
+        val metrics = remember(maxWidth, maxHeight) {
+            HabitatWindowLayoutSpec.resolveMetrics(maxWidth.value.toInt(), maxHeight.value.toInt())
+        }
+        val useInlineInspector = metrics.widthClass == HabitatWindowSizeClass.EXPANDED
+        useInlineInspectorActive = useInlineInspector
+
+        val treeMainColumn: @Composable (Modifier) -> Unit = { colMod ->
+            Column(
+                modifier = colMod,
+                verticalArrangement = Arrangement.spacedBy(HabitatSpacing.Md)
+            ) {
         // TOWN_SUNLIGHT summary header (single-level card, zero nesting)
         HabitatSectionCard(
             modifier = Modifier.fillMaxWidth(),
@@ -171,6 +200,26 @@ fun SkillTreeContent(
                     text = "Read-only 5-branch DAG preview until live RpgSkillTreeCoordinator route wiring.",
                     style = MaterialTheme.typography.bodySmall,
                     color = sunlight.warning
+                )
+            } else if (!rpgEngineEnabled) {
+                Text(
+                    text = "RPG Engine is disabled — enable it to unlock canonical 5-branch skills.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = sunlight.warning
+                )
+            } else {
+                Text(
+                    text = "Live • persisted via RpgSkillTreeCoordinator (separate from Legacy 3-Branch Room unlocks).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = sunlight.verdant
+                )
+            }
+            if (!lastFeedbackMessage.isNullOrBlank()) {
+                Text(
+                    text = lastFeedbackMessage,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = sunlight.inkSecondary,
+                    modifier = Modifier.testTag("skill_tree_feedback_text")
                 )
             }
         }
@@ -354,113 +403,242 @@ fun SkillTreeContent(
                 onUnlockSkill = onUnlockSkill
             )
         }
-    }
+            }
+        }
 
-    // Node inspection modal sheet built with HabitatSheetFrame (zero nested cards)
-    inspectedNode?.let { node ->
-        val isUnlocked = node.nodeId in effectiveSnapshot.unlockedNodeIds
-        val prereqsMet = SkillTreeEngine.arePrerequisitesMet(node, effectiveSnapshot.unlockedNodeIds)
-        val hasEnoughPoints = effectiveSnapshot.availableSkillPoints >= node.costSkillPoints
-        val canUnlock = liveCanonicalHookWired && !isUnlocked && prereqsMet && hasEnoughPoints
-        val pendingHookNotes = remember(node) { SkillTreeCanvasLayout.pendingHookNotesFor(node) }
-
-        ModalBottomSheet(onDismissRequest = { inspectedNodeId = null }) {
-            HabitatSheetFrame(
-                title = node.name,
-                subtitle = "${SkillTreeCanvasLayout.branchFullLabel(node.branch)} • Tier ${node.tier}${if (node.tier == 4) " Capstone" else ""}",
-                confirmLabel = if (!isUnlocked && liveCanonicalHookWired) "Unlock (${node.costSkillPoints} SP)" else null,
-                confirmEnabled = canUnlock,
-                onConfirm = if (!isUnlocked && liveCanonicalHookWired) {
-                    {
-                        onUnlockCanonicalNode?.invoke(node.nodeId)
-                        inspectedNodeId = null
-                    }
-                } else null,
-                onDismiss = { inspectedNodeId = null },
-                testTag = "skill_node_inspector_sheet"
+        if (useInlineInspector) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(HabitatSpacing.Lg),
+                verticalAlignment = Alignment.Top
             ) {
-                Text(
-                    text = node.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Cost: ${node.costSkillPoints} SP • Available: ${effectiveSnapshot.availableSkillPoints} SP",
-                    style = MaterialTheme.typography.labelLarge.tabular(),
-                    color = MaterialTheme.colorScheme.primary
-                )
-
-                // Prerequisite checklist
-                if (node.prerequisiteIds.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(HabitatSpacing.Xs)) {
+                treeMainColumn(Modifier.weight(0.60f))
+                HabitatSectionCard(
+                    modifier = Modifier
+                        .weight(0.40f)
+                        .testTag("skill_node_inspector_pane"),
+                    containerColor = sunlight.surface,
+                    contentColor = sunlight.inkPrimary,
+                    accentStripColor = sunlight.accentPrimary
+                ) {
+                    val activeNode = inspectedNode
+                    if (activeNode == null) {
                         Text(
-                            text = "Prerequisites (${node.prereqMode.name})",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "NODE INSPECTOR",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = sunlight.accentPrimary
                         )
-                        node.prerequisiteIds.forEach { prereqId ->
-                            val met = prereqId in effectiveSnapshot.unlockedNodeIds
-                            val label = nodeById[prereqId]?.name ?: prereqId
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(HabitatSpacing.Sm)
+                        Text(
+                            text = "Select any node",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = sunlight.inkPrimary
+                        )
+                        Text(
+                            text = "Tap a node in the Canvas or List to inspect its prerequisites, SP cost, and live hook status.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = sunlight.inkSecondary
+                        )
+                    } else {
+                        val isUnlocked = activeNode.nodeId in effectiveSnapshot.unlockedNodeIds
+                        val prereqsMet = SkillTreeEngine.arePrerequisitesMet(activeNode, effectiveSnapshot.unlockedNodeIds)
+                        val hasEnoughPoints = effectiveSnapshot.availableSkillPoints >= activeNode.costSkillPoints
+                        val canUnlock = liveCanonicalHookWired && rpgEngineEnabled && !isUnlockBusy && !isUnlocked && prereqsMet && hasEnoughPoints
+                        val pendingHookNotes = remember(activeNode, synergyHooksWired) {
+                            SkillTreeCanvasLayout.pendingHookNotesFor(activeNode, liveHooksWired = synergyHooksWired)
+                        }
+                        Text(
+                            text = "${SkillTreeCanvasLayout.branchFullLabel(activeNode.branch)} • Tier ${activeNode.tier}${if (activeNode.tier == 4) " Capstone" else ""}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = sunlight.accentPrimary
+                        )
+                        Text(
+                            text = activeNode.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = sunlight.inkPrimary
+                        )
+                        SkillNodeInspectorBody(
+                            node = activeNode,
+                            effectiveSnapshot = effectiveSnapshot,
+                            nodeById = nodeById,
+                            pendingHookNotes = pendingHookNotes,
+                            isUnlocked = isUnlocked,
+                            liveCanonicalHookWired = liveCanonicalHookWired,
+                            rpgEngineEnabled = rpgEngineEnabled,
+                            isUnlockBusy = isUnlockBusy,
+                            prereqsMet = prereqsMet,
+                            hasEnoughPoints = hasEnoughPoints,
+                            accentGreen = sunlight.verdant,
+                            accentWarning = sunlight.warning
+                        )
+                        if (!isUnlocked && liveCanonicalHookWired) {
+                            Button(
+                                onClick = {
+                                    if (!isUnlockBusy) {
+                                        resolvedUnlockCanonicalNode?.invoke(activeNode.nodeId)
+                                    }
+                                },
+                                enabled = canUnlock,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = HabitatTouchTargets.Minimum)
+                                    .testTag("skill_pane_unlock_button")
                             ) {
-                                Icon(
-                                    imageVector = if (met) Icons.Rounded.Check else Icons.Rounded.RadioButtonUnchecked,
-                                    contentDescription = if (met) "Met" else "Missing",
-                                    tint = if (met) sunlight.verdant else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (met) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Text(if (isUnlockBusy) "Unlocking..." else "Unlock (${activeNode.costSkillPoints} SP)")
                             }
                         }
                     }
                 }
+            }
+        } else {
+            treeMainColumn(Modifier.fillMaxWidth())
+        }
+    }
 
-                // Honest status disclosures for pending downstream hooks
-                if (pendingHookNotes.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(HabitatSpacing.Xs)) {
-                        pendingHookNotes.forEach { note ->
-                            Text(
-                                text = note,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = sunlight.warning
-                            )
+    // Node inspection modal sheet built with HabitatSheetFrame (zero nested cards) on COMPACT / MEDIUM
+    inspectedNode?.let { node ->
+        val isUnlocked = node.nodeId in effectiveSnapshot.unlockedNodeIds
+        val prereqsMet = SkillTreeEngine.arePrerequisitesMet(node, effectiveSnapshot.unlockedNodeIds)
+        val hasEnoughPoints = effectiveSnapshot.availableSkillPoints >= node.costSkillPoints
+        val canUnlock = liveCanonicalHookWired && rpgEngineEnabled && !isUnlockBusy && !isUnlocked && prereqsMet && hasEnoughPoints
+        val pendingHookNotes = remember(node, synergyHooksWired) {
+            SkillTreeCanvasLayout.pendingHookNotesFor(node, liveHooksWired = synergyHooksWired)
+        }
+
+        if (!useInlineInspectorActive) {
+            ModalBottomSheet(onDismissRequest = { inspectedNodeId = null }) {
+                HabitatSheetFrame(
+                    title = node.name,
+                    subtitle = "${SkillTreeCanvasLayout.branchFullLabel(node.branch)} • Tier ${node.tier}${if (node.tier == 4) " Capstone" else ""}",
+                    confirmLabel = if (!isUnlocked && liveCanonicalHookWired) {
+                        if (isUnlockBusy) "Unlocking..." else "Unlock (${node.costSkillPoints} SP)"
+                    } else null,
+                    confirmEnabled = canUnlock,
+                    onConfirm = if (!isUnlocked && liveCanonicalHookWired) {
+                        {
+                            if (!isUnlockBusy) {
+                                resolvedUnlockCanonicalNode?.invoke(node.nodeId)
+                                inspectedNodeId = null
+                            }
                         }
-                    }
-                }
-
-                val unlockStatusReason = when {
-                    isUnlocked -> "Already unlocked."
-                    !liveCanonicalHookWired -> "Preview only — live unlock connects via RpgSkillTreeCoordinator."
-                    !prereqsMet -> "Complete the required prerequisites (${node.prereqMode.name}) first."
-                    !hasEnoughPoints -> "Need ${node.costSkillPoints} SP (have ${effectiveSnapshot.availableSkillPoints} SP)."
-                    else -> "Ready to unlock."
-                }
-                Text(
-                    text = unlockStatusReason,
-                    style = MaterialTheme.typography.labelMedium.tabular(),
-                    color = if (isUnlocked) sunlight.verdant else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                if (!isUnlocked && !liveCanonicalHookWired) {
-                    OutlinedButton(
-                        onClick = { inspectedNodeId = null },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = HabitatTouchTargets.Minimum)
-                            .testTag("skill_sheet_close_preview_button")
-                    ) {
-                        Text("Close Preview")
+                    } else null,
+                    onDismiss = { inspectedNodeId = null },
+                    testTag = "skill_node_inspector_sheet"
+                ) {
+                    SkillNodeInspectorBody(
+                        node = node,
+                        effectiveSnapshot = effectiveSnapshot,
+                        nodeById = nodeById,
+                        pendingHookNotes = pendingHookNotes,
+                        isUnlocked = isUnlocked,
+                        liveCanonicalHookWired = liveCanonicalHookWired,
+                        rpgEngineEnabled = rpgEngineEnabled,
+                        isUnlockBusy = isUnlockBusy,
+                        prereqsMet = prereqsMet,
+                        hasEnoughPoints = hasEnoughPoints,
+                        accentGreen = sunlight.verdant,
+                        accentWarning = sunlight.warning
+                    )
+                    if (!isUnlocked && !liveCanonicalHookWired) {
+                        OutlinedButton(
+                            onClick = { inspectedNodeId = null },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = HabitatTouchTargets.Minimum)
+                                .testTag("skill_sheet_close_preview_button")
+                        ) {
+                            Text("Close Preview")
+                        }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SkillNodeInspectorBody(
+    node: SkillNodeDef,
+    effectiveSnapshot: SkillTreeSnapshot,
+    nodeById: Map<String, SkillNodeDef>,
+    pendingHookNotes: List<String>,
+    isUnlocked: Boolean,
+    liveCanonicalHookWired: Boolean,
+    rpgEngineEnabled: Boolean,
+    isUnlockBusy: Boolean,
+    prereqsMet: Boolean,
+    hasEnoughPoints: Boolean,
+    accentGreen: androidx.compose.ui.graphics.Color,
+    accentWarning: androidx.compose.ui.graphics.Color
+) {
+    Text(
+        text = node.description,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+    Text(
+        text = "Cost: ${node.costSkillPoints} SP • Available: ${effectiveSnapshot.availableSkillPoints} SP",
+        style = MaterialTheme.typography.labelLarge.tabular(),
+        color = MaterialTheme.colorScheme.primary
+    )
+
+    // Prerequisite checklist
+    if (node.prerequisiteIds.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(HabitatSpacing.Xs)) {
+            Text(
+                text = "Prerequisites (${node.prereqMode.name})",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            node.prerequisiteIds.forEach { prereqId ->
+                val met = prereqId in effectiveSnapshot.unlockedNodeIds
+                val label = nodeById[prereqId]?.name ?: prereqId
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(HabitatSpacing.Sm)
+                ) {
+                    Icon(
+                        imageVector = if (met) Icons.Rounded.Check else Icons.Rounded.RadioButtonUnchecked,
+                        contentDescription = if (met) "Met" else "Missing",
+                        tint = if (met) accentGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (met) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+
+    // Honest status disclosures for mastery tags (live vs pending consumer)
+    if (pendingHookNotes.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(HabitatSpacing.Xs)) {
+            pendingHookNotes.forEach { note ->
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (note.contains("Live —")) accentGreen else accentWarning
+                )
+            }
+        }
+    }
+
+    val unlockStatusReason = when {
+        isUnlocked -> "Already unlocked."
+        !liveCanonicalHookWired -> "Preview only — live unlock connects via RpgSkillTreeCoordinator."
+        !rpgEngineEnabled -> "RPG Engine is disabled — enable it to unlock this node."
+        isUnlockBusy -> "Unlocking node..."
+        !prereqsMet -> "Complete the required prerequisites (${node.prereqMode.name}) first."
+        !hasEnoughPoints -> "Need ${node.costSkillPoints} SP (have ${effectiveSnapshot.availableSkillPoints} SP)."
+        else -> "Ready to unlock."
+    }
+    Text(
+        text = unlockStatusReason,
+        style = MaterialTheme.typography.labelMedium.tabular(),
+        color = if (isUnlocked) accentGreen else MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable

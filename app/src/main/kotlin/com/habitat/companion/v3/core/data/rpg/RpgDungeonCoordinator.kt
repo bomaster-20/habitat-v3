@@ -51,7 +51,8 @@ class RpgDungeonCoordinator(
     private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() },
     private val nowEpochMsProvider: () -> Long = { System.currentTimeMillis() },
     autoStartListener: Boolean = true,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val effectiveDungeonConfigProvider: (DungeonConfig) -> DungeonConfig = { it }
 ) {
     private val actionMutex = Mutex()
 
@@ -279,7 +280,10 @@ class RpgDungeonCoordinator(
         }
 
         val maxHp = rpgCoreCoordinator.snapshot.value.maxHp
-        val healAmount = DungeonMovementEngine.computeShrineHealAmount(maxHp, state.config)
+        val healAmount = DungeonMovementEngine.computeShrineHealAmount(
+            maxHp,
+            effectiveDungeonConfigProvider(state.config)
+        )
         val refId = "shrine:${graph.graphId}:${trigger.nodeId}"
         val award = rpgCoreCoordinator.awardCustom(
             type = RpgLedgerEntryType.HP_HEAL,
@@ -326,7 +330,11 @@ class RpgDungeonCoordinator(
         }
 
         val rpgSnap = rpgCoreCoordinator.snapshot.value
-        val sting = DungeonMovementEngine.computeSafeTrapDamage(rpgSnap.currentHp, rpgSnap.maxHp, state.config)
+        val sting = DungeonMovementEngine.computeSafeTrapDamage(
+            rpgSnap.currentHp,
+            rpgSnap.maxHp,
+            effectiveDungeonConfigProvider(state.config)
+        )
         val refId = "trap:${graph.graphId}:${trigger.nodeId}"
         if (sting > 0) {
             val award = rpgCoreCoordinator.awardCustom(

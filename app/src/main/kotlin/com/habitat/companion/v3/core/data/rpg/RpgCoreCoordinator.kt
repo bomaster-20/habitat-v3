@@ -58,7 +58,8 @@ class RpgCoreCoordinator(
     private val nowEpochMsProvider: () -> Long = { System.currentTimeMillis() },
     private val entryIdGenerator: () -> String = { UUID.randomUUID().toString() },
     autoStartListener: Boolean = true,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val effectiveRewardConfigProvider: (RpgRewardConfig) -> RpgRewardConfig = { it }
 ) {
     private val exchangeMutex = Mutex()
 
@@ -204,7 +205,7 @@ class RpgCoreCoordinator(
                     RpgCoreEngine.buildFrictionPenaltyEntry(
                         existingEntries = state.ledgerEntries,
                         seenReferenceIds = state.seenReferenceIds,
-                        config = state.rewardConfig,
+                        config = effectiveRewardConfigProvider(state.rewardConfig),
                         entryId = entryIdGenerator(),
                         epochMs = event.timestampEpochMs,
                         localDateIso = localDateIso,
@@ -224,7 +225,7 @@ class RpgCoreCoordinator(
                     RpgCoreEngine.buildFrictionPenaltyEntry(
                         existingEntries = state.ledgerEntries,
                         seenReferenceIds = state.seenReferenceIds,
-                        config = state.rewardConfig,
+                        config = effectiveRewardConfigProvider(state.rewardConfig),
                         entryId = entryIdGenerator(),
                         epochMs = event.timestampEpochMs,
                         localDateIso = localDateIso,
@@ -378,7 +379,7 @@ class RpgCoreCoordinator(
             RpgCoreEngine.buildAwardEntry(
                 existingEntries = state.ledgerEntries,
                 seenReferenceIds = state.seenReferenceIds,
-                config = state.rewardConfig,
+                config = effectiveRewardConfigProvider(state.rewardConfig),
                 entryId = entryIdGenerator(),
                 epochMs = nowEpochMs,
                 localDateIso = localDateIso,
@@ -549,7 +550,7 @@ class RpgCoreCoordinator(
         RpgCoreEngine.buildAwardEntry(
             existingEntries = state.ledgerEntries,
             seenReferenceIds = state.seenReferenceIds,
-            config = state.rewardConfig,
+            config = effectiveRewardConfigProvider(state.rewardConfig),
             entryId = entryIdGenerator(),
             epochMs = epochMs,
             localDateIso = localDateIso,

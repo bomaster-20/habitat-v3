@@ -48,7 +48,8 @@ Local-first Android companion hub for focused study, habit execution, grounded R
 | **12E** | Phase 5 — UI & Craft | Shop, Forging, Gambling Animations & Wrapped UI | `[x]` |
 | **12F** | Phase 5 — UI & Craft | **Pokémon R/S/E Pixel Art Asset & Sprite Pipeline** | `[x]` |
 | **12G** | Phase 5 — UI & Craft | **Pixel Dungeon Canvas, Stone-Brick Frame, Wipe & Zoom-Out Map** | `[x]` |
-| **12H** | Phase 5 — UI & Craft | True Tablet Multi-Pane Scaling & Final S21 FE / Honor Pad 10 QA | `[ ]` |
+| **12G.5** | Phase 5 — UI & Craft | **5-Hook Live Integration Pass** (`SynergyHookBridge`, 4 RPG coordinator config hooks, canonical Skill Tree unlock wiring & honest tag copy) | `[x]` |
+| **12H** | Phase 5 — UI & Craft | True Tablet Multi-Pane Scaling & Final S21 FE / Honor Pad 10 QA | `[x]` |
 
 ---
 

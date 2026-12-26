@@ -45,7 +45,13 @@ object SynergyBoardMapper {
     const val UNWIRED_HOOK_NOTICE =
         "Note: Live Synergy XP, Gold, and Combat deltas are computed read-only here. Upstream RPG coordinator multiplier hooks remain unwired."
 
-    fun buildBoardState(snapshot: SynergySnapshot): SynergyBoardState {
+    const val LIVE_HOOK_NOTICE =
+        "Live — active in RPG coordinators (XP, Gold, Boss, Dungeon, and Combat read-only hooks with 1.0x fallback when disabled). Gambling stays isolated; studyProofMasteryTag & revealFullMapForScout remain pending consumers."
+
+    fun buildBoardState(
+        snapshot: SynergySnapshot,
+        liveHooksWired: Boolean = false
+    ): SynergyBoardState {
         val cardById = snapshot.infographicCards.associateBy { it.synergyId }
         val total = SynergyId.entries.size
 
@@ -129,7 +135,7 @@ object SynergyBoardMapper {
             progressLabel = "$safeDiscovered / $total discovered",
             cards = cards,
             advisories = advisories,
-            unwiredBuffNotice = UNWIRED_HOOK_NOTICE
+            unwiredBuffNotice = if (liveHooksWired) LIVE_HOOK_NOTICE else UNWIRED_HOOK_NOTICE
         )
     }
 

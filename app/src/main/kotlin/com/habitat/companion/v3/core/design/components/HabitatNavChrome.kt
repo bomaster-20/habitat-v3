@@ -313,13 +313,14 @@ fun HabitatWideNavigationRail(
     selectedId: String,
     labelMode: NavLabelMode = NavLabelMode.ALWAYS,
     onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    forceCollapsed: Boolean = false
 ) {
     val colors = LocalHabitatColors.current
     val tokens = LocalHabitatStyleTokens.current
     val reducedMotion = HabitatMotion.isReducedMotion()
     val haptic = LocalHapticFeedback.current
-    val railExpanded = labelMode != NavLabelMode.ICON_ONLY
+    val railExpanded = !forceCollapsed && labelMode != NavLabelMode.ICON_ONLY
     val railState = rememberWideNavigationRailState(
         initialValue = if (railExpanded) WideNavigationRailValue.Expanded else WideNavigationRailValue.Collapsed
     )

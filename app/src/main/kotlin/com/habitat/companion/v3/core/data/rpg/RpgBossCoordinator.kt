@@ -63,7 +63,8 @@ class RpgBossCoordinator(
     private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() },
     private val nowEpochMsProvider: () -> Long = { System.currentTimeMillis() },
     autoStartListener: Boolean = true,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val effectiveBossConfigProvider: (BossConfig) -> BossConfig = { it }
 ) {
     private val actionMutex = Mutex()
 
@@ -246,7 +247,8 @@ class RpgBossCoordinator(
             )
             if (active == null) return@mutateAtomically current to BossDamageOutcome.NoActiveBoss
 
-            val dmg = (damageOverride ?: BossEngine.damageForSource(source, current.config)).coerceAtLeast(0)
+            val effectiveCfg = effectiveBossConfigProvider(current.config)
+            val dmg = (damageOverride ?: BossEngine.damageForSource(source, effectiveCfg)).coerceAtLeast(0)
             val result = BossEngine.applyDamage(
                 state = active,
                 seenDamageRefs = current.seenDamageRefs,
@@ -254,7 +256,7 @@ class RpgBossCoordinator(
                 rawDamage = dmg,
                 referenceId = referenceId,
                 nowEpochMs = nowEpochMs,
-                config = current.config
+                config = effectiveCfg
             )
             if (result is BossDamageOutcome.Damaged) {
                 val logEntry = BossDamageRecord(

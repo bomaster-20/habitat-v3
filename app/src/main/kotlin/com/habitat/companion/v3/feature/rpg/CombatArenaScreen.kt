@@ -3,10 +3,12 @@ package com.habitat.companion.v3.feature.rpg
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -27,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -36,11 +39,13 @@ import com.habitat.companion.v3.core.design.components.HabitatEmptyStateCard
 import com.habitat.companion.v3.core.design.components.HabitatEmptyStateModel
 import com.habitat.companion.v3.core.design.components.HabitatSectionCard
 import com.habitat.companion.v3.core.design.components.HabitatStoppingCueBanner
+import com.habitat.companion.v3.core.design.components.HabitatTwoPaneLayout
 import com.habitat.companion.v3.core.design.components.StoppingCueKind
 import com.habitat.companion.v3.core.design.theme.HabitatRpgMood
 import com.habitat.companion.v3.core.design.theme.HabitatRpgMoodSurface
 import com.habitat.companion.v3.core.design.theme.HabitatSpacing
 import com.habitat.companion.v3.core.design.theme.HabitatTouchTargets
+import com.habitat.companion.v3.core.design.theme.HabitatWindowSizeClass
 import com.habitat.companion.v3.core.design.theme.LocalHabitatRpgPalette
 import com.habitat.companion.v3.core.design.theme.habitatHitImpact
 import com.habitat.companion.v3.core.design.theme.tabular
@@ -51,12 +56,14 @@ import com.habitat.companion.v3.core.domain.rpg.combat.CombatStatus
 import com.habitat.companion.v3.core.domain.rpg.combat.DownedRecoveryStatus
 import com.habitat.companion.v3.core.domain.rpg.combat.EnemyKind
 import com.habitat.companion.v3.core.domain.rpg.wrapped.WrappedDataStatus
+import com.habitat.companion.v3.core.ui.layout.HabitatWindowLayoutSpec
 import com.habitat.companion.v3.core.ui.rpg.RpgMoodAndScreenMapper
+import com.habitat.companion.v3.core.ui.rpg.StippleBossGenerator
 
 /**
- * Wave 12C Boss Roster/Arena & Active Combat screen rendered in the `TORCHSTONE_CAVERN` mood.
- * Uses deep slate substrates, torch-gold + crisp emissive elemental accents (`ember`, `frost`,
- * `arcane`, `verdant`, `shield`), reduced-motion-safe `habitatHitImpact`, and calm stopping cues.
+ * Wave 12C/12H Boss Roster/Arena & Active Combat screen rendered in the `TORCHSTONE_CAVERN` mood.
+ * - `COMPACT`/`MEDIUM`: clean single-column stacked roster -> arena flow.
+ * - `EXPANDED` (Honor Pad 10 landscape): two-pane split (`38%` roster / `62%` active arena).
  */
 @Composable
 fun CombatArenaScreen(
@@ -117,19 +124,9 @@ fun CombatArenaScreen(
             val hitKey = session?.turnNumber ?: 0
             val isDowned = combatState.permadeathSnapshot.status == DownedRecoveryStatus.DOWNED_RECOVERY_WINDOW
 
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(
-                    start = HabitatSpacing.Lg,
-                    end = HabitatSpacing.Lg,
-                    top = HabitatSpacing.Sm,
-                    bottom = HabitatSpacing.Xxl
-                ),
-                verticalArrangement = Arrangement.spacedBy(HabitatSpacing.Md)
-            ) {
-                // Downed recovery notice (48h non-destructive grace window)
-                if (isDowned) {
-                    item {
+            val rosterContent: @Composable () -> Unit = {
+                Column(verticalArrangement = Arrangement.spacedBy(HabitatSpacing.Md)) {
+                    if (isDowned) {
                         HabitatSectionCard(
                             containerColor = cavern.surfaceElevated,
                             contentColor = cavern.inkPrimary,
@@ -144,18 +141,14 @@ fun CombatArenaScreen(
                             )
                         }
                     }
-                }
-
-                // Active Roster Boss card with procedural stipple thumbnail
-                bossRoster.activeBoss?.let { activeBoss ->
-                    val bossFraction = if (activeBoss.effectiveMaxHp > 0) {
-                        (activeBoss.currentHp.toFloat() / activeBoss.effectiveMaxHp.toFloat()).coerceIn(0f, 1f)
-                    } else 0f
-                    val bossVisualState = com.habitat.companion.v3.core.ui.rpg.StippleBossGenerator.resolveBossState(
-                        boss = activeBoss,
-                        isDowned = isDowned
-                    )
-                    item {
+                    bossRoster.activeBoss?.let { activeBoss ->
+                        val bossFraction = if (activeBoss.effectiveMaxHp > 0) {
+                            (activeBoss.currentHp.toFloat() / activeBoss.effectiveMaxHp.toFloat()).coerceIn(0f, 1f)
+                        } else 0f
+                        val bossVisualState = StippleBossGenerator.resolveBossState(
+                            boss = activeBoss,
+                            isDowned = isDowned
+                        )
                         HabitatSectionCard(
                             containerColor = cavern.surface,
                             contentColor = cavern.inkPrimary,
@@ -202,29 +195,49 @@ fun CombatArenaScreen(
                             }
                         }
                     }
-                }
-
-                if (session != null) {
-                    val enemyAccent = when (session.enemy.kind) {
-                        EnemyKind.CRITTER -> cavern.frost
-                        EnemyKind.ELITE_MONSTER -> cavern.arcane
-                        EnemyKind.ACT_BOSS_GUARDIAN -> cavern.ember
-                        EnemyKind.STANDARD_MONSTER -> cavern.shield
+                    HabitatSectionCard(
+                        containerColor = cavern.surfaceElevated,
+                        contentColor = cavern.inkPrimary,
+                        accentStripColor = cavern.accentSecondary,
+                        testTag = "combat_hero_summary_card"
+                    ) {
+                        Text("HERO READOUT", style = MaterialTheme.typography.labelSmall, color = cavern.accentSecondary)
+                        Text(
+                            text = "LVL ${rpgCore.level} • HP ${rpgCore.currentHp}/${rpgCore.maxHp}",
+                            style = MaterialTheme.typography.titleSmall.tabular(),
+                            color = cavern.inkPrimary
+                        )
+                        Text(
+                            text = "Pending Relic Shards: ${combatState.pendingRelicShardsBanked}",
+                            style = MaterialTheme.typography.bodySmall.tabular(),
+                            color = cavern.inkSecondary
+                        )
                     }
-                    val enemyHpFrac = if (session.enemy.maxHp > 0) {
-                        (session.enemy.currentHp.toFloat() / session.enemy.maxHp.toFloat()).coerceIn(0f, 1f)
-                    } else 0f
-                    val heroHpFrac = if (session.heroMaxHp > 0) {
-                        (session.heroCurrentHp.toFloat() / session.heroMaxHp.toFloat()).coerceIn(0f, 1f)
-                    } else 0f
-                    val enemyVisualState = com.habitat.companion.v3.core.ui.rpg.StippleBossGenerator.resolveEnemyState(
-                        enemy = session.enemy,
-                        isDowned = isDowned
-                    )
-                    val enemyTier = com.habitat.companion.v3.core.ui.rpg.StippleBossGenerator.resolveTierForEnemyKind(session.enemy.kind)
-                    val enemyElement = com.habitat.companion.v3.core.ui.rpg.StippleBossGenerator.resolveElementForEnemyKind(session.enemy.kind)
+                }
+            }
 
-                    item {
+            val arenaContent: @Composable () -> Unit = {
+                Column(verticalArrangement = Arrangement.spacedBy(HabitatSpacing.Md)) {
+                    if (session != null) {
+                        val enemyAccent = when (session.enemy.kind) {
+                            EnemyKind.CRITTER -> cavern.frost
+                            EnemyKind.ELITE_MONSTER -> cavern.arcane
+                            EnemyKind.ACT_BOSS_GUARDIAN -> cavern.ember
+                            EnemyKind.STANDARD_MONSTER -> cavern.shield
+                        }
+                        val enemyHpFrac = if (session.enemy.maxHp > 0) {
+                            (session.enemy.currentHp.toFloat() / session.enemy.maxHp.toFloat()).coerceIn(0f, 1f)
+                        } else 0f
+                        val heroHpFrac = if (session.heroMaxHp > 0) {
+                            (session.heroCurrentHp.toFloat() / session.heroMaxHp.toFloat()).coerceIn(0f, 1f)
+                        } else 0f
+                        val enemyVisualState = StippleBossGenerator.resolveEnemyState(
+                            enemy = session.enemy,
+                            isDowned = isDowned
+                        )
+                        val enemyTier = StippleBossGenerator.resolveTierForEnemyKind(session.enemy.kind)
+                        val enemyElement = StippleBossGenerator.resolveElementForEnemyKind(session.enemy.kind)
+
                         HabitatSectionCard(
                             modifier = Modifier.habitatHitImpact(triggerKey = hitKey),
                             containerColor = cavern.surface,
@@ -267,9 +280,7 @@ fun CombatArenaScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
-                    }
 
-                    item {
                         HabitatSectionCard(
                             containerColor = cavern.surfaceElevated,
                             contentColor = cavern.inkPrimary,
@@ -289,10 +300,8 @@ fun CombatArenaScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
-                    }
 
-                    if (RpgMoodAndScreenMapper.combatStoppingCueNeeded(session.status)) {
-                        item {
+                        if (RpgMoodAndScreenMapper.combatStoppingCueNeeded(session.status)) {
                             HabitatStoppingCueBanner(
                                 kind = StoppingCueKind.FOCUS_BLOCK_COMPLETE,
                                 stopLabel = "Return to Journey",
@@ -300,9 +309,7 @@ fun CombatArenaScreen(
                                 onStop = onBack,
                                 testTag = "combat_complete_stopping_cue"
                             )
-                        }
-                    } else if (session.status == CombatStatus.IN_PROGRESS) {
-                        item {
+                        } else if (session.status == CombatStatus.IN_PROGRESS) {
                             Column(verticalArrangement = Arrangement.spacedBy(HabitatSpacing.Sm)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(HabitatSpacing.Sm)) {
                                     CombatActionButton("Attack", cavern.ember, cavern.onAccentPrimary, Modifier.weight(1f), "combat_attack_button") {
@@ -334,22 +341,20 @@ fun CombatArenaScreen(
                                 }
                             }
                         }
-                    }
 
-                    if (session.log.isNotEmpty()) {
-                        item {
-                            Text("Combat Log", style = MaterialTheme.typography.titleSmall, color = cavern.inkSecondary)
+                        if (session.log.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(HabitatSpacing.Xs)) {
+                                Text("Combat Log", style = MaterialTheme.typography.titleSmall, color = cavern.inkSecondary)
+                                session.log.takeLast(6).reversed().forEach { entry ->
+                                    Text(
+                                        text = "T${entry.turnNumber} ${entry.actor}: ${entry.summary}",
+                                        style = MaterialTheme.typography.bodySmall.tabular(),
+                                        color = if (entry.wasCrit) cavern.accentPrimary else cavern.inkSecondary
+                                    )
+                                }
+                            }
                         }
-                        items(session.log.takeLast(6).reversed()) { entry ->
-                            Text(
-                                text = "T${entry.turnNumber} ${entry.actor}: ${entry.summary}",
-                                style = MaterialTheme.typography.bodySmall.tabular(),
-                                color = if (entry.wasCrit) cavern.accentPrimary else cavern.inkSecondary
-                            )
-                        }
-                    }
-                } else {
-                    item {
+                    } else {
                         HabitatSectionCard(
                             containerColor = cavern.surface,
                             contentColor = cavern.inkPrimary,
@@ -376,6 +381,54 @@ fun CombatArenaScreen(
                                 Text("Check Pending Encounter")
                             }
                         }
+                    }
+                }
+            }
+
+            BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                val metrics = remember(maxWidth, maxHeight) {
+                    HabitatWindowLayoutSpec.resolveMetrics(maxWidth.value.toInt(), maxHeight.value.toInt())
+                }
+                if (metrics.widthClass == HabitatWindowSizeClass.EXPANDED) {
+                    HabitatTwoPaneLayout(
+                        metrics = metrics,
+                        primaryWeight = 0.38f,
+                        secondaryWeight = 0.62f,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = HabitatSpacing.Lg),
+                        primary = { paneMod ->
+                            LazyColumn(
+                                modifier = paneMod.fillMaxHeight(),
+                                contentPadding = PaddingValues(top = HabitatSpacing.Sm, bottom = HabitatSpacing.Xxl),
+                                verticalArrangement = Arrangement.spacedBy(HabitatSpacing.Md)
+                            ) {
+                                item(key = "roster_pane") { rosterContent() }
+                            }
+                        },
+                        secondary = { paneMod ->
+                            LazyColumn(
+                                modifier = paneMod.fillMaxHeight(),
+                                contentPadding = PaddingValues(top = HabitatSpacing.Sm, bottom = HabitatSpacing.Xxl),
+                                verticalArrangement = Arrangement.spacedBy(HabitatSpacing.Md)
+                            ) {
+                                item(key = "arena_pane") { arenaContent() }
+                            }
+                        }
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = HabitatSpacing.Lg,
+                            end = HabitatSpacing.Lg,
+                            top = HabitatSpacing.Sm,
+                            bottom = HabitatSpacing.Xxl
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(HabitatSpacing.Md)
+                    ) {
+                        item(key = "roster_stacked") { rosterContent() }
+                        item(key = "arena_stacked") { arenaContent() }
                     }
                 }
             }

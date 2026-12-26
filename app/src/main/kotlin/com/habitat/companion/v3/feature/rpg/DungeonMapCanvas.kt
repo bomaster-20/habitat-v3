@@ -101,11 +101,28 @@ fun DungeonMapCanvas(
             wipeProgress = 0f
             return@LaunchedEffect
         }
+        // Wave 12H QA fix: if a second node is tapped mid-wipe, resume smoothly from the current
+        // covering/reveal phase instead of snapping wipeProgress back to 0f (eliminates flash).
+        val resumeProgress = wipeProgress.coerceIn(0f, 0.99f)
+        val initialOffsetMs = if (resumeProgress > 0f && resumeProgress < 0.5f) {
+            (resumeProgress * durationMs).toLong()
+        } else {
+            0L
+        }
+        val alreadyPastMidpoint = resumeProgress >= 0.5f
+        if (alreadyPastMidpoint) {
+            displayedNodeId = targetNodeId
+        }
         val startNanos = withFrameNanos { it }
-        var prevPhase = RoomWipePhase.IDLE
-        var swapped = false
+        var prevPhase = if (initialOffsetMs > 0L) {
+            PixelRoomTransitionSpec.resolveWipePhase(initialOffsetMs, durationMs, reducedMotion = false)
+        } else {
+            RoomWipePhase.IDLE
+        }
+        var swapped = alreadyPastMidpoint
+        val remainingFromMs = if (alreadyPastMidpoint) (0.5f * durationMs).toLong() else initialOffsetMs
         while (true) {
-            val elapsedMs = (withFrameNanos { it } - startNanos) / 1_000_000L
+            val elapsedMs = remainingFromMs + (withFrameNanos { it } - startNanos) / 1_000_000L
             if (elapsedMs >= durationMs) {
                 if (!swapped) {
                     displayedNodeId = targetNodeId

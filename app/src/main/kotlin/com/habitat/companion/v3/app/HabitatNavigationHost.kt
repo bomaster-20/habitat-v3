@@ -74,6 +74,7 @@ import com.habitat.companion.v3.core.design.components.HabitatWideNavigationRail
 import com.habitat.companion.v3.core.design.theme.HabitatMotionPhysics
 import com.habitat.companion.v3.core.design.theme.LocalHabitatStyleTokens
 import com.habitat.companion.v3.core.design.theme.rememberEffectiveReducedMotion
+import com.habitat.companion.v3.core.ui.layout.HabitatWindowLayoutSpec
 import com.habitat.companion.v3.core.ui.shell.HabitatShellNavMapper
 import com.habitat.companion.v3.core.domain.bus.HabitatEvent
 import com.habitat.companion.v3.core.domain.finance.ParsedTransaction
@@ -598,6 +599,20 @@ fun HabitatNavigationHost(
             else -> currentDest.name
         }
 
+        val windowMetrics = remember(maxWidth, maxHeight) {
+            HabitatWindowLayoutSpec.resolveMetrics(maxWidth.value.toInt(), maxHeight.value.toInt())
+        }
+        val activeContentRole = remember(activeRouteKey) {
+            HabitatWindowLayoutSpec.contentRoleForRoute(activeRouteKey)
+        }
+        val routeMaxWidthDp = remember(windowMetrics.widthClass, activeContentRole, styleTokens.maxContentWidthDp) {
+            HabitatWindowLayoutSpec.resolveReadableMaxWidthDp(windowMetrics.widthClass, activeContentRole)?.dp
+                ?: if (activeContentRole == com.habitat.companion.v3.core.ui.layout.HabitatContentRole.MULTI_PANE_WORKSPACE) {
+                    androidx.compose.ui.unit.Dp.Unspecified
+                } else {
+                    styleTokens.maxContentWidthDp
+                }
+        }
         val mainContent: @Composable (Modifier) -> Unit = { contentModifier ->
             Box(
                 modifier = contentModifier.fillMaxSize(),
@@ -617,9 +632,13 @@ fun HabitatNavigationHost(
                         }
                     },
                     label = "route_transition",
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = styleTokens.maxContentWidthDp)
+                    modifier = if (routeMaxWidthDp == androidx.compose.ui.unit.Dp.Unspecified) {
+                        Modifier.fillMaxSize()
+                    } else {
+                        Modifier
+                            .fillMaxSize()
+                            .widthIn(max = routeMaxWidthDp)
+                    }
                 ) { route ->
                     when (route) {
                         "SYNERGY_OVERLAY" -> SynergyOverviewScreen(
@@ -670,137 +689,143 @@ fun HabitatNavigationHost(
                             if (route == "BOSSES_OVERLAY") {
                                 BackHandler { showBossesOverlay = false }
                             }
-                            JourneyScreen(
-                                bosses = bosses,
-                                activeBossId = activeBoss?.id,
-                                relics = relics,
-                                tasks = tasks,
-                                activityEvents = activityEvents,
-                                workouts = workoutSessions,
-                                transactions = transactions,
-                                dungeonRuns = dungeonRuns,
-                                unlockedSkillIds = unlockedSkillIds,
-                                unlockedStoryIds = unlockedStoryIds,
-                                ownedBoonIds = ownedBoonIds,
-                                unlockedBossThemeIds = uiConfig.unlockedBossThemeIds,
-                                curboxFocusActive = curboxFocusActive,
-                                lastHitKey = burstKey,
-                                lastHitDamage = lastHitDamage,
-                                pendingBoonChoices = shellState.pendingBoonChoices,
-                                newlyUnlockedThemeId = shellState.newlyUnlockedThemeId,
-                                onSelectActiveBoss = { bossId -> selectedBossId = bossId },
-                                onCreateBoss = { name, maxHp ->
-                                    scope.launch {
-                                        val nowMs = System.currentTimeMillis()
-                                        val newBoss = BossState(
-                                            id = UUID.randomUUID().toString(),
-                                            name = name,
-                                            weekStartEpochDay = LocalDate.now().toEpochDay(),
-                                            maxHp = maxHp,
-                                            currentHp = maxHp,
-                                            defeated = false,
-                                            resetCount = 0,
-                                            startDateEpochMs = nowMs
-                                        )
-                                        repository.upsertBoss(newBoss)
-                                        selectedBossId = newBoss.id
-                                        if (dungeonRuns.isEmpty()) {
-                                            repository.ensureActiveDungeonRun(newBoss.id, newBoss.name, nowMs)
-                                        }
-                                    }
-                                },
-                                onExamWeekReset = { bossId ->
-                                    scope.launch {
-                                        repository.resetBossZeroPunishment(
-                                            bossId = bossId,
-                                            clearDefeatedFlag = true,
-                                            newWeekStartEpochDay = LocalDate.now().toEpochDay(),
-                                            newStartDateEpochMs = System.currentTimeMillis()
-                                        ).onSuccess { boss ->
-                                            snackbarHostState.showSnackbar("${boss.name} reset kindly to ${boss.maxHp} HP")
-                                        }
-                                    }
-                                },
-                                onAdvanceToNode = { runId, nodeId ->
-                                    scope.launch {
-                                        val nowMs = System.currentTimeMillis()
-                                        repository.advanceDungeonNode(runId, nodeId, nowMs)
-                                            .onSuccess { move ->
-                                                eventBus.tryEmit(
-                                                    HabitatEvent.DungeonStepTaken(
-                                                        runId = runId,
-                                                        nodeId = move.enteredNode.id,
-                                                        nodeTypeName = move.enteredNode.type.name,
-                                                        timestampEpochMs = nowMs
-                                                    )
-                                                )
-                                                val msg = when {
-                                                    move.lootAwarded -> "Loot Cache: +${move.bonusSkillPointAwarded} Skill Point"
-                                                    move.unlockedStoryBeacon -> "Story Beacon unlocked a Chronicle chapter"
-                                                    else -> "Advanced to ${move.enteredNode.title}"
-                                                }
-                                                snackbarHostState.showSnackbar(msg)
-                                            }
-                                            .onFailure { err ->
-                                                snackbarHostState.showSnackbar(err.message ?: "Unable to advance")
-                                            }
-                                    }
-                                },
-                                onStartNextRun = {
-                                    scope.launch {
-                                        val nextRun = repository.startNextDungeonRun(
-                                            bossId = activeBoss?.id,
-                                            bossName = activeBoss?.name,
-                                            nowEpochMs = System.currentTimeMillis()
-                                        )
-                                        snackbarHostState.showSnackbar("Started Week ${nextRun.weekIndex} procedural run")
-                                    }
-                                },
-                                onUnlockSkill = { skillId ->
-                                    scope.launch {
-                                        repository.unlockSkillNode(skillId, System.currentTimeMillis())
-                                            .onSuccess { outcome ->
-                                                if (outcome.newlyUnlocked) {
-                                                    snackbarHostState.showSnackbar("Skill unlocked • ${outcome.remainingPoints} SP left")
-                                                }
-                                            }
-                                            .onFailure { err ->
-                                                snackbarHostState.showSnackbar(err.message ?: "Could not unlock skill")
-                                            }
-                                    }
-                                },
-                                onPickBoon = { boonId ->
-                                    scope.launch {
-                                        val saved = repository.draftBoon(boonId, activeRun?.runId, System.currentTimeMillis())
-                                        shellState.pendingBoonChoices = emptyList()
-                                        if (saved) {
-                                            val name = StoryAndBoonCatalog.boonById(boonId)?.name ?: "Boon"
-                                            snackbarHostState.showSnackbar("Drafted $name")
-                                        }
-                                    }
-                                },
-                                onDismissBoonDraft = { shellState.pendingBoonChoices = emptyList() },
-                                onApplyBossTheme = { themeId ->
-                                    if (themeId in uiConfig.unlockedBossThemeIds) {
-                                        onUpdateUiConfig(
-                                            uiConfig.copy(
-                                                paletteMode = ThemePaletteMode.BOSS_UNLOCKED,
-                                                activePresetId = themeId
+                            ProvideCanonicalSkillTreeBinding(
+                                container = container,
+                                scope = scope,
+                                snackbarHostState = snackbarHostState
+                            ) {
+                                JourneyScreen(
+                                    bosses = bosses,
+                                    activeBossId = activeBoss?.id,
+                                    relics = relics,
+                                    tasks = tasks,
+                                    activityEvents = activityEvents,
+                                    workouts = workoutSessions,
+                                    transactions = transactions,
+                                    dungeonRuns = dungeonRuns,
+                                    unlockedSkillIds = unlockedSkillIds,
+                                    unlockedStoryIds = unlockedStoryIds,
+                                    ownedBoonIds = ownedBoonIds,
+                                    unlockedBossThemeIds = uiConfig.unlockedBossThemeIds,
+                                    curboxFocusActive = curboxFocusActive,
+                                    lastHitKey = burstKey,
+                                    lastHitDamage = lastHitDamage,
+                                    pendingBoonChoices = shellState.pendingBoonChoices,
+                                    newlyUnlockedThemeId = shellState.newlyUnlockedThemeId,
+                                    onSelectActiveBoss = { bossId -> selectedBossId = bossId },
+                                    onCreateBoss = { name, maxHp ->
+                                        scope.launch {
+                                            val nowMs = System.currentTimeMillis()
+                                            val newBoss = BossState(
+                                                id = UUID.randomUUID().toString(),
+                                                name = name,
+                                                weekStartEpochDay = LocalDate.now().toEpochDay(),
+                                                maxHp = maxHp,
+                                                currentHp = maxHp,
+                                                defeated = false,
+                                                resetCount = 0,
+                                                startDateEpochMs = nowMs
                                             )
-                                        )
-                                        scope.launch { snackbarHostState.showSnackbar("Equipped Boss Theme") }
-                                    }
-                                },
-                                onDismissUnlockedThemeBanner = { shellState.newlyUnlockedThemeId = null },
-                                initialTab = initialJourneyTab,
-                                rpgEngineEnabled = isRpgEngineEnabled(onboardingState.enabledModules),
-                                rpgCoreSnapshot = rpgCoreSnapshot,
-                                synergyBuffs = synergySnapshot.activeBuffs,
-                                onOpenShopForge = { showShopForgeOverlay = true },
-                                onOpenCombatArena = { showCombatArenaOverlay = true },
-                                onOpenWrapped = { showWrappedOverlay = true },
-                                onOpenSynergyBoard = { showSynergyDiscoveryOverlay = true }
-                            )
+                                            repository.upsertBoss(newBoss)
+                                            selectedBossId = newBoss.id
+                                            if (dungeonRuns.isEmpty()) {
+                                                repository.ensureActiveDungeonRun(newBoss.id, newBoss.name, nowMs)
+                                            }
+                                        }
+                                    },
+                                    onExamWeekReset = { bossId ->
+                                        scope.launch {
+                                            repository.resetBossZeroPunishment(
+                                                bossId = bossId,
+                                                clearDefeatedFlag = true,
+                                                newWeekStartEpochDay = LocalDate.now().toEpochDay(),
+                                                newStartDateEpochMs = System.currentTimeMillis()
+                                            ).onSuccess { boss ->
+                                                snackbarHostState.showSnackbar("${boss.name} reset kindly to ${boss.maxHp} HP")
+                                            }
+                                        }
+                                    },
+                                    onAdvanceToNode = { runId, nodeId ->
+                                        scope.launch {
+                                            val nowMs = System.currentTimeMillis()
+                                            repository.advanceDungeonNode(runId, nodeId, nowMs)
+                                                .onSuccess { move ->
+                                                    eventBus.tryEmit(
+                                                        HabitatEvent.DungeonStepTaken(
+                                                            runId = runId,
+                                                            nodeId = move.enteredNode.id,
+                                                            nodeTypeName = move.enteredNode.type.name,
+                                                            timestampEpochMs = nowMs
+                                                        )
+                                                    )
+                                                    val msg = when {
+                                                        move.lootAwarded -> "Loot Cache: +${move.bonusSkillPointAwarded} Skill Point"
+                                                        move.unlockedStoryBeacon -> "Story Beacon unlocked a Chronicle chapter"
+                                                        else -> "Advanced to ${move.enteredNode.title}"
+                                                    }
+                                                    snackbarHostState.showSnackbar(msg)
+                                                }
+                                                .onFailure { err ->
+                                                    snackbarHostState.showSnackbar(err.message ?: "Unable to advance")
+                                                }
+                                        }
+                                    },
+                                    onStartNextRun = {
+                                        scope.launch {
+                                            val nextRun = repository.startNextDungeonRun(
+                                                bossId = activeBoss?.id,
+                                                bossName = activeBoss?.name,
+                                                nowEpochMs = System.currentTimeMillis()
+                                            )
+                                            snackbarHostState.showSnackbar("Started Week ${nextRun.weekIndex} procedural run")
+                                        }
+                                    },
+                                    onUnlockSkill = { skillId ->
+                                        scope.launch {
+                                            repository.unlockSkillNode(skillId, System.currentTimeMillis())
+                                                .onSuccess { outcome ->
+                                                    if (outcome.newlyUnlocked) {
+                                                        snackbarHostState.showSnackbar("Skill unlocked • ${outcome.remainingPoints} SP left")
+                                                    }
+                                                }
+                                                .onFailure { err ->
+                                                    snackbarHostState.showSnackbar(err.message ?: "Could not unlock skill")
+                                                }
+                                        }
+                                    },
+                                    onPickBoon = { boonId ->
+                                        scope.launch {
+                                            val saved = repository.draftBoon(boonId, activeRun?.runId, System.currentTimeMillis())
+                                            shellState.pendingBoonChoices = emptyList()
+                                            if (saved) {
+                                                val name = StoryAndBoonCatalog.boonById(boonId)?.name ?: "Boon"
+                                                snackbarHostState.showSnackbar("Drafted $name")
+                                            }
+                                        }
+                                    },
+                                    onDismissBoonDraft = { shellState.pendingBoonChoices = emptyList() },
+                                    onApplyBossTheme = { themeId ->
+                                        if (themeId in uiConfig.unlockedBossThemeIds) {
+                                            onUpdateUiConfig(
+                                                uiConfig.copy(
+                                                    paletteMode = ThemePaletteMode.BOSS_UNLOCKED,
+                                                    activePresetId = themeId
+                                                )
+                                            )
+                                            scope.launch { snackbarHostState.showSnackbar("Equipped Boss Theme") }
+                                        }
+                                    },
+                                    onDismissUnlockedThemeBanner = { shellState.newlyUnlockedThemeId = null },
+                                    initialTab = initialJourneyTab,
+                                    rpgEngineEnabled = isRpgEngineEnabled(onboardingState.enabledModules),
+                                    rpgCoreSnapshot = rpgCoreSnapshot,
+                                    synergyBuffs = synergySnapshot.activeBuffs,
+                                    onOpenShopForge = { showShopForgeOverlay = true },
+                                    onOpenCombatArena = { showCombatArenaOverlay = true },
+                                    onOpenWrapped = { showWrappedOverlay = true },
+                                    onOpenSynergyBoard = { showSynergyDiscoveryOverlay = true }
+                                )
+                            }
                         }
 
                         UiDestinationId.PULSE.name -> PulseScreen(
@@ -1159,12 +1184,18 @@ fun HabitatNavigationHost(
 
         HabitatAdaptiveScaffold(
             containerColor = Color.Transparent,
+            allowFullWidthContent = true,
             navigationRail = {
                 if (navDecision.shouldShowNavBar) {
+                    val forceCollapsed = HabitatWindowLayoutSpec.shouldCollapseNavRail(
+                        widthClass = windowMetrics.widthClass,
+                        labelModeAllowsExpanded = styleTokens.navLabelMode != com.habitat.companion.v3.core.domain.ui.NavLabelMode.ICON_ONLY
+                    )
                     HabitatWideNavigationRail(
                         items = compactNavItems,
                         selectedId = currentDest.name,
                         labelMode = styleTokens.navLabelMode,
+                        forceCollapsed = forceCollapsed,
                         onSelect = onSelectNav
                     )
                 }

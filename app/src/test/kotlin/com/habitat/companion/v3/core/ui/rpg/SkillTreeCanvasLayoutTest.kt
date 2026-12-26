@@ -105,9 +105,22 @@ class SkillTreeCanvasLayoutTest {
             !it.effect.studyProofMasteryTag && !it.effect.ankiMasteryTag && !it.effect.financeDividendTag
         }
 
-        assertTrue(SkillTreeCanvasLayout.pendingHookNotesFor(studyNode).any { it.contains("studyProofMasteryTag") })
-        assertTrue(SkillTreeCanvasLayout.pendingHookNotesFor(ankiNode).any { it.contains("ankiMasteryTag") })
-        assertTrue(SkillTreeCanvasLayout.pendingHookNotesFor(finNode).any { it.contains("financeDividendTag") })
+        assertTrue(SkillTreeCanvasLayout.pendingHookNotesFor(studyNode).any { it.contains("studyProofMasteryTag") && it.contains("Pending consumer") })
+        assertTrue(SkillTreeCanvasLayout.pendingHookNotesFor(ankiNode).any { it.contains("ankiMasteryTag") && it.contains("unwired", ignoreCase = true) })
+        assertTrue(SkillTreeCanvasLayout.pendingHookNotesFor(finNode).any { it.contains("financeDividendTag") && it.contains("unwired", ignoreCase = true) })
         assertTrue(SkillTreeCanvasLayout.pendingHookNotesFor(plainNode).isEmpty())
+
+        assertTrue(
+            SkillTreeCanvasLayout.pendingHookNotesFor(studyNode, liveHooksWired = true)
+                .any { it.contains("studyProofMasteryTag") && it.contains("Pending consumer") }
+        )
+        assertTrue(
+            SkillTreeCanvasLayout.pendingHookNotesFor(ankiNode, liveHooksWired = true)
+                .any { it.contains("ankiMasteryTag") && it.contains("Live —") }
+        )
+        assertTrue(
+            SkillTreeCanvasLayout.pendingHookNotesFor(finNode, liveHooksWired = true)
+                .any { it.contains("financeDividendTag") && it.contains("Live —") }
+        )
     }
 }

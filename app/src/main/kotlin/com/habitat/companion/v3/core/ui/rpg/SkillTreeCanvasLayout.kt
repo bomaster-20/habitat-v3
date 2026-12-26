@@ -84,6 +84,12 @@ object SkillTreeCanvasLayout {
     const val UNWIRED_MASTERY_NOTICE: String =
         "Mastery tag computed locally; downstream live RPG coordinator multiplier hooks remain unwired."
 
+    const val LIVE_MASTERY_SYNERGY_NOTICE: String =
+        "Live — feeds Synergy XP/Gold bonus into RpgCoreCoordinator."
+
+    const val PENDING_CONSUMER_MASTERY_NOTICE: String =
+        "Pending consumer — computed in SynergyInputSnapshot, not yet read by any live evaluator."
+
     fun branchDisplayLabel(branch: SkillBranch): String = when (branch) {
         SkillBranch.FOCUS_STUDY -> "Focus"
         SkillBranch.ANKI_RECALL -> "Recall"
@@ -324,16 +330,23 @@ object SkillTreeCanvasLayout {
 
     /**
      * Returns honest downstream-hook disclosures for nodes carrying Wave 11 mastery tags.
+     * - `studyProofMasteryTag` stays honestly labeled **Pending consumer** even when hooks are wired.
+     * - `ankiMasteryTag` and `financeDividendTag` flip to **Live** only when [liveHooksWired] is `true`.
      */
-    fun pendingHookNotesFor(node: SkillNodeDef): List<String> = buildList {
+    fun pendingHookNotesFor(
+        node: SkillNodeDef,
+        liveHooksWired: Boolean = false
+    ): List<String> = buildList {
         if (node.effect.studyProofMasteryTag) {
-            add("Study Proof mastery tag (studyProofMasteryTag) — $UNWIRED_MASTERY_NOTICE")
+            add("Study Proof mastery tag (studyProofMasteryTag) — $PENDING_CONSUMER_MASTERY_NOTICE")
         }
         if (node.effect.ankiMasteryTag) {
-            add("Anki recall mastery tag (ankiMasteryTag) — $UNWIRED_MASTERY_NOTICE")
+            val detail = if (liveHooksWired) LIVE_MASTERY_SYNERGY_NOTICE else UNWIRED_MASTERY_NOTICE
+            add("Anki recall mastery tag (ankiMasteryTag) — $detail")
         }
         if (node.effect.financeDividendTag) {
-            add("Finance dividend tag (financeDividendTag) — $UNWIRED_MASTERY_NOTICE")
+            val detail = if (liveHooksWired) LIVE_MASTERY_SYNERGY_NOTICE else UNWIRED_MASTERY_NOTICE
+            add("Finance dividend tag (financeDividendTag) — $detail")
         }
     }
 }

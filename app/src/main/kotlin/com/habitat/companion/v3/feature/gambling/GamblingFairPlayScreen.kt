@@ -36,8 +36,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import com.habitat.companion.v3.core.design.components.HabitatEmptyStateCard
 import com.habitat.companion.v3.core.design.components.HabitatEmptyStateModel
+import com.habitat.companion.v3.core.design.components.HabitatReadableContainer
 import com.habitat.companion.v3.core.design.components.HabitatSectionCard
 import com.habitat.companion.v3.core.design.components.HabitatSheetFrame
 import com.habitat.companion.v3.core.design.components.HabitatStoppingCueBanner
@@ -57,14 +59,16 @@ import com.habitat.companion.v3.core.ui.gambling.GamblingAnimationSpec
 import com.habitat.companion.v3.core.ui.gambling.GamblingPlaybackPhase
 import com.habitat.companion.v3.core.ui.gambling.GamblingPlaybackState
 import com.habitat.companion.v3.core.ui.gambling.GamblingUiGuardMapper
+import com.habitat.companion.v3.core.ui.layout.HabitatWindowLayoutSpec
 
 /**
- * Wave 12C Opt-In Fair-Play Virtual Gambling screen.
+ * Wave 12C/12H Opt-In Fair-Play Virtual Gambling screen.
  * - Strictly blocked with a neutral `OPTED_OUT` state while `gamblingEnabled == false` (zero upsells).
  * - Displays published RTPs (`0.960–0.985`), `applyMultipliers = false`, dual-currency label,
  *   self-exclusion pause controls, and `HabitatStoppingCueBanner` on caps/pause.
  * - Mandatory `HabitatSheetFrame` confirmation before wagering `BUM_TIME_MINUTES`.
  * - Zero auto-spin, zero near-miss rigging, zero loss-chasing loops.
+ * - Capped at `560.dp` readable width on `MEDIUM`/`EXPANDED` tablets so cards stay calm & focused.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -120,19 +124,23 @@ fun GamblingFairPlayScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = HabitatSpacing.Sm, vertical = HabitatSpacing.Sm),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(HabitatSpacing.Xs)
+            HabitatReadableContainer(
+                maxWidthDp = HabitatWindowLayoutSpec.MAX_GAMBLING_WIDTH_DP.dp
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("gambling_back_button")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("OPTIONAL VIRTUAL PLAY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Fair-Play Corner", style = MaterialTheme.typography.titleLarge)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = HabitatSpacing.Sm, vertical = HabitatSpacing.Sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(HabitatSpacing.Xs)
+                ) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("gambling_back_button")) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("OPTIONAL VIRTUAL PLAY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Fair-Play Corner", style = MaterialTheme.typography.titleLarge)
+                    }
                 }
             }
 
@@ -143,13 +151,17 @@ fun GamblingFairPlayScreen(
                         .padding(HabitatSpacing.Lg),
                     verticalArrangement = Arrangement.Center
                 ) {
-                    HabitatEmptyStateCard(
-                        state = HabitatEmptyStateModel.DataStatusEmpty(
-                            status = WrappedDataStatus.OPTED_OUT,
-                            moduleLabel = "Virtual Play"
-                        ),
-                        testTag = "gambling_opted_out_card"
-                    )
+                    HabitatReadableContainer(
+                        maxWidthDp = HabitatWindowLayoutSpec.MAX_GAMBLING_WIDTH_DP.dp
+                    ) {
+                        HabitatEmptyStateCard(
+                            state = HabitatEmptyStateModel.DataStatusEmpty(
+                                status = WrappedDataStatus.OPTED_OUT,
+                                moduleLabel = "Virtual Play"
+                            ),
+                            testTag = "gambling_opted_out_card"
+                        )
+                    }
                 }
                 return@Surface
             }
@@ -157,8 +169,12 @@ fun GamblingFairPlayScreen(
             val controlsLocked = GamblingAnimationSpec.areControlsLocked(playbackPhase)
             val canWagerNow = !controlsLocked && !guard.isSelfExcluded && !guard.isDailyRoundsCapReached && !guard.isDailyLossCapReached
 
+            HabitatReadableContainer(
+                maxWidthDp = HabitatWindowLayoutSpec.MAX_GAMBLING_WIDTH_DP.dp,
+                modifier = Modifier.weight(1f)
+            ) {
             LazyColumn(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(HabitatSpacing.Lg),
                 verticalArrangement = Arrangement.spacedBy(HabitatSpacing.Md)
             ) {
@@ -345,6 +361,7 @@ fun GamblingFairPlayScreen(
                         }
                     }
                 }
+            }
             }
         }
 

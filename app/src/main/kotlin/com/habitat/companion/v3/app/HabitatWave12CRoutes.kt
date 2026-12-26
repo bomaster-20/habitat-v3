@@ -22,6 +22,11 @@ import com.habitat.companion.v3.core.ui.rpg.ShopReceiptBeat
 import com.habitat.companion.v3.feature.gambling.GamblingFairPlayScreen
 import com.habitat.companion.v3.feature.rpg.CombatArenaScreen
 import com.habitat.companion.v3.feature.rpg.ShopAndForgeScreen
+import androidx.compose.runtime.CompositionLocalProvider
+import com.habitat.companion.v3.core.domain.rpg.skills.DefaultSkillTreeCatalog
+import com.habitat.companion.v3.core.domain.rpg.skills.SkillUnlockResult
+import com.habitat.companion.v3.feature.rpg.CanonicalSkillTreeBinding
+import com.habitat.companion.v3.feature.rpg.LocalCanonicalSkillTreeBinding
 import com.habitat.companion.v3.feature.synergy.SynergyDiscoveryScreen
 import com.habitat.companion.v3.feature.wrapped.WrappedViewerScreen
 import kotlinx.coroutines.CoroutineScope
@@ -310,6 +315,7 @@ fun SynergyDiscoveryRoute(
 
     SynergyDiscoveryScreen(
         snapshot = synergySnapshot,
+        liveHooksWired = container.synergyHookBridge.isBound,
         onRefreshNow = {
             scope.launch {
                 container.habitatSynergyCoordinator.evaluateNow()
@@ -317,6 +323,68 @@ fun SynergyDiscoveryRoute(
             }
         },
         onBack = onBack
+    )
+}
+
+@Composable
+fun ProvideCanonicalSkillTreeBinding(
+    container: HabitatAppContainer,
+    scope: CoroutineScope,
+    snackbarHostState: SnackbarHostState,
+    content: @Composable () -> Unit
+) {
+    val skillTreeSnapshot by container.rpgSkillTreeCoordinator.snapshot.collectAsStateWithLifecycle()
+    val onboardingState by container.onboardingCoordinator.state.collectAsStateWithLifecycle()
+    val rpgEngineEnabled = isRpgEngineEnabled(onboardingState.enabledModules)
+    var isUnlockBusy by remember { mutableStateOf(false) }
+    var lastFeedback by remember { mutableStateOf<String?>(null) }
+
+    val nodeNameById = remember {
+        DefaultSkillTreeCatalog.nodes.associate { it.nodeId to it.name }
+    }
+
+    val binding = remember(skillTreeSnapshot, rpgEngineEnabled, isUnlockBusy, lastFeedback, container.synergyHookBridge.isBound) {
+        CanonicalSkillTreeBinding(
+            snapshot = skillTreeSnapshot,
+            rpgEngineEnabled = rpgEngineEnabled,
+            isUnlockBusy = isUnlockBusy,
+            lastFeedbackMessage = lastFeedback,
+            synergyHooksWired = container.synergyHookBridge.isBound,
+            onClearFeedback = { lastFeedback = null },
+            onUnlockNode = { nodeId ->
+                if (isUnlockBusy) return@CanonicalSkillTreeBinding
+                isUnlockBusy = true
+                scope.launch {
+                    try {
+                        val res = container.rpgSkillTreeCoordinator.unlockNode(nodeId)
+                        val nodeName = nodeNameById[nodeId] ?: nodeId
+                        val message = when (res) {
+                            is SkillUnlockResult.Unlocked ->
+                                "Unlocked $nodeName (-${res.spentCost} SP)"
+                            is SkillUnlockResult.AlreadyUnlocked ->
+                                "$nodeName is already unlocked."
+                            is SkillUnlockResult.NodeNotFound ->
+                                "Unknown skill node: ${res.nodeId}"
+                            is SkillUnlockResult.PrerequisitesNotMet ->
+                                "Missing prerequisites (${res.mode.name}): ${res.missingIds.joinToString(", ")}"
+                            is SkillUnlockResult.InsufficientSkillPoints ->
+                                "Need ${res.required} SP (have ${res.available} SP)"
+                            SkillUnlockResult.Disabled ->
+                                "Enable RPG Engine to unlock canonical skills."
+                        }
+                        lastFeedback = message
+                        snackbarHostState.showSnackbar(message)
+                    } finally {
+                        isUnlockBusy = false
+                    }
+                }
+            }
+        )
+    }
+
+    CompositionLocalProvider(
+        LocalCanonicalSkillTreeBinding provides binding,
+        content = content
     )
 }
 
