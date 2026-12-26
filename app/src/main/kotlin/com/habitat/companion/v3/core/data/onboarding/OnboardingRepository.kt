@@ -55,5 +55,21 @@ interface OnboardingRepository {
 
     suspend fun resetSyntheticCelebrations(): Int
 
+    suspend fun requestSetupReplay()
+
+    suspend fun requestWalkthroughReplay()
+
+    suspend fun clearReplayRequest()
+
+    suspend fun setSetupCompleted(completed: Boolean)
+
+    suspend fun setWalkthroughCompleted(completed: Boolean)
+
+    /**
+     * Resets ONLY setup/walkthrough completion and replay flags without wiping module
+     * toggles, synergies, celebrations, or Room data.
+     */
+    suspend fun resetReplayFlagsOnly()
+
     suspend fun replaceFromBackup(restored: OnboardingState)
 }

@@ -154,6 +154,7 @@ fun JourneyScreen(
     onOpenCombatArena: (() -> Unit)? = null,
     onOpenWrapped: (() -> Unit)? = null,
     onOpenSynergyBoard: (() -> Unit)? = null,
+    onEnableRpgEngine: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalHabitatColors.current
@@ -167,7 +168,8 @@ fun JourneyScreen(
                 .fillMaxSize()
                 .padding(tokens.contentPaddingDp)
                 .testTag("journey_disabled_state"),
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             HabitatEmptyStateCard(
                 state = HabitatEmptyStateModel.DataStatusEmpty(
@@ -176,6 +178,17 @@ fun JourneyScreen(
                 ),
                 testTag = "journey_module_disabled_card"
             )
+            if (onEnableRpgEngine != null) {
+                Button(
+                    onClick = onEnableRpgEngine,
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.gold),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("journey_enable_rpg_button")
+                ) {
+                    Text("Enable RPG Engine")
+                }
+            }
         }
         return
     }

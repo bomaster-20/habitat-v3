@@ -70,16 +70,20 @@ import com.habitat.companion.v3.core.design.components.HabitatAdaptiveScaffold
 import com.habitat.companion.v3.core.design.components.HabitatFloatingNavBar
 import com.habitat.companion.v3.core.design.components.HabitatFloatingTabItem
 import com.habitat.companion.v3.core.design.components.HabitatNavItemSpec
+import com.habitat.companion.v3.core.design.components.HabitatShortNavigationBar
 import com.habitat.companion.v3.core.design.components.HabitatWideNavigationRail
 import com.habitat.companion.v3.core.design.theme.HabitatMotionPhysics
 import com.habitat.companion.v3.core.design.theme.LocalHabitatStyleTokens
 import com.habitat.companion.v3.core.design.theme.rememberEffectiveReducedMotion
 import com.habitat.companion.v3.core.ui.layout.HabitatWindowLayoutSpec
+import com.habitat.companion.v3.core.ui.shell.CompactNavBarMode
 import com.habitat.companion.v3.core.ui.shell.HabitatShellNavMapper
 import com.habitat.companion.v3.core.domain.bus.HabitatEvent
 import com.habitat.companion.v3.core.domain.finance.ParsedTransaction
 import com.habitat.companion.v3.core.domain.model.IntegrationId
 import com.habitat.companion.v3.core.domain.model.IntegrationRegistry
+import com.habitat.companion.v3.core.domain.onboarding.HabitatModuleId
+import com.habitat.companion.v3.core.domain.onboarding.OnboardingReplayRequest
 import com.habitat.companion.v3.core.domain.rpg.BoonDefinition
 import com.habitat.companion.v3.core.domain.rpg.BossState
 import com.habitat.companion.v3.core.domain.rpg.DungeonMapGenerator
@@ -89,19 +93,23 @@ import com.habitat.companion.v3.core.domain.rpg.RelicReward
 import com.habitat.companion.v3.core.domain.rpg.SkillTreeCatalog
 import com.habitat.companion.v3.core.domain.rpg.StoryAndBoonCatalog
 import com.habitat.companion.v3.core.domain.rpg.TaskSubtask
+import com.habitat.companion.v3.core.domain.shell.QuickCreateActionId
 import com.habitat.companion.v3.core.domain.sync.LanPairingGuard
 import com.habitat.companion.v3.core.domain.sync.PairedDeviceRecord
 import com.habitat.companion.v3.core.domain.ui.HabitatBuiltInPresets
 import com.habitat.companion.v3.core.domain.ui.HabitatUiConfig
-import com.habitat.companion.v3.core.domain.ui.NavChromeStyle
 import com.habitat.companion.v3.core.domain.ui.NavigationFilterResolver
 import com.habitat.companion.v3.core.domain.ui.ThemePaletteMode
 import com.habitat.companion.v3.core.domain.ui.UiDestinationId
-import com.habitat.companion.v3.feature.budget.BackupBannerState
 import com.habitat.companion.v3.feature.budget.ExtensionValidationBanner
-import com.habitat.companion.v3.feature.budget.HubScreen
 import com.habitat.companion.v3.feature.hub.SpokeSetupWizardSheet
 import com.habitat.companion.v3.feature.hub.SynergyOverviewScreen
+import com.habitat.companion.v3.feature.shell.ControlShellScreen
+import com.habitat.companion.v3.feature.shell.HabitatFullSetupDialog
+import com.habitat.companion.v3.feature.shell.HabitatWalkthroughDialog
+import com.habitat.companion.v3.feature.shell.QuickCreateBossDialog
+import com.habitat.companion.v3.feature.shell.QuickCreateSubtaskDialog
+import com.habitat.companion.v3.feature.shell.QuickStartCurboxFocusDialog
 import com.habitat.companion.v3.feature.pulse.PulseScreen
 import com.habitat.companion.v3.core.ui.rpg.RpgMoodAndScreenMapper
 import com.habitat.companion.v3.feature.rpg.JourneyScreen
@@ -123,6 +131,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.util.UUID
+
+private val dungeonGraphJson = Json { ignoreUnknownKeys = true }
 
 /**
  * Callback bundle passed from `MainActivity` so `ActivityResultLauncher` registration
@@ -177,6 +187,7 @@ fun HabitatNavigationHost(
     geminiRewardsEnabled: Boolean,
     geminiModelId: String,
     setupBannerDismissed: Boolean,
+    hasSeenShellOverhaulBanner: Boolean,
     hasExportedBackup: Boolean,
     maskedGeminiKeyPreview: String?,
     localDeviceId: String,
@@ -191,6 +202,8 @@ fun HabitatNavigationHost(
     onSetGeminiRewardsEnabled: (Boolean) -> Unit,
     onSetGeminiModelId: (String) -> Unit,
     onSetSetupBannerDismissed: (Boolean) -> Unit,
+    onSetHasSeenShellOverhaulBanner: (Boolean) -> Unit,
+    onResetUiAndNavToDefaults: () -> Unit,
     onSaveGeminiApiKey: (String) -> Unit,
     onClearGeminiApiKey: () -> Unit,
     onSetPairedDevices: (List<PairedDeviceRecord>) -> Unit,
@@ -208,12 +221,14 @@ fun HabitatNavigationHost(
     val synergySnapshot by container.habitatSynergyCoordinator.snapshot.collectAsStateWithLifecycle()
     val gamblingSnapshot by container.rpgGamblingCoordinator.snapshot.collectAsStateWithLifecycle()
     val rpgCoreSnapshot by container.rpgCoreCoordinator.snapshot.collectAsStateWithLifecycle()
+    val rpgEngineEnabled = isRpgEngineEnabled(onboardingState.enabledModules)
 
-    val visibleDestinations = remember(uiConfig.navDestinations, enabledSpokes) {
+    val visibleDestinations = remember(uiConfig.navDestinations, enabledSpokes, rpgEngineEnabled) {
         NavigationFilterResolver.resolveVisibleDestinations(
             configured = uiConfig.navDestinations,
             enabledSpokes = enabledSpokes,
-            filterByActiveModules = true
+            filterByActiveModules = true,
+            rpgEngineEnabled = rpgEngineEnabled
         )
     }
 
@@ -226,14 +241,28 @@ fun HabitatNavigationHost(
     var showSynergyOverlay by rememberSaveable { mutableStateOf(false) }
     var showShopForgeOverlay by rememberSaveable { mutableStateOf(false) }
     var showCombatArenaOverlay by rememberSaveable { mutableStateOf(false) }
+    var showSkillTreeOverlay by rememberSaveable { mutableStateOf(false) }
     var showWrappedOverlay by rememberSaveable { mutableStateOf(false) }
     var showGamblingOverlay by rememberSaveable { mutableStateOf(false) }
     var showSynergyDiscoveryOverlay by rememberSaveable { mutableStateOf(false) }
+    var showSetupDialog by rememberSaveable { mutableStateOf(false) }
+    var showWalkthroughDialog by rememberSaveable { mutableStateOf(false) }
+    var showQuickSubtaskDialog by rememberSaveable { mutableStateOf(false) }
+    var showQuickBossDialog by rememberSaveable { mutableStateOf(false) }
+    var showQuickCurboxDialog by rememberSaveable { mutableStateOf(false) }
     var initialJourneyTab by remember { mutableStateOf<JourneyTab?>(null) }
     var synergyWizardSpoke by remember { mutableStateOf<IntegrationId?>(null) }
     var selectedBossId by rememberSaveable { mutableStateOf<String?>(null) }
     var burstKey by remember { mutableIntStateOf(0) }
     var lastHitDamage by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(onboardingState.pendingReplayRequest) {
+        when (onboardingState.pendingReplayRequest) {
+            OnboardingReplayRequest.SETUP -> showSetupDialog = true
+            OnboardingReplayRequest.WALKTHROUGH -> showWalkthroughDialog = true
+            OnboardingReplayRequest.NONE -> Unit
+        }
+    }
 
     LaunchedEffect(visibleDestinations) {
         if (currentDest !in visibleDestinations) {
@@ -278,7 +307,7 @@ fun HabitatNavigationHost(
         val run = activeRun ?: return@remember 0
         val graph = run.graphJson?.let { raw ->
             runCatching {
-                Json { ignoreUnknownKeys = true }.decodeFromString(DungeonMapGraph.serializer(), raw)
+                dungeonGraphJson.decodeFromString(DungeonMapGraph.serializer(), raw)
             }.getOrNull()
         } ?: DungeonMapGenerator.generate(run.seed)
         graph.nodeById(run.currentNodeId)?.layer ?: 0
@@ -497,24 +526,33 @@ fun HabitatNavigationHost(
         )
     }
 
-    val navItems = visibleDestinations.map { dest ->
-        when (dest) {
-            UiDestinationId.TODAY -> HabitatNavItemSpec(dest.name, stringResource(R.string.nav_today), Icons.Rounded.Home, Icons.Outlined.Home, "nav_tab_today")
-            UiDestinationId.PULSE -> HabitatNavItemSpec(dest.name, stringResource(R.string.nav_pulse), Icons.Rounded.Insights, Icons.Outlined.Insights, "nav_tab_pulse")
-            UiDestinationId.HUB -> HabitatNavItemSpec(dest.name, stringResource(R.string.nav_hub), Icons.Rounded.Tune, Icons.Outlined.Tune, "nav_tab_hub")
-            UiDestinationId.JOURNEY -> HabitatNavItemSpec(dest.name, stringResource(R.string.nav_journey), Icons.Rounded.Shield, Icons.Outlined.Shield, "nav_tab_journey")
-            UiDestinationId.TASKS -> HabitatNavItemSpec(dest.name, stringResource(R.string.nav_tasks), Icons.Rounded.CheckBox, Icons.Outlined.CheckBox, "nav_tab_tasks")
-            UiDestinationId.BUDGET -> HabitatNavItemSpec(dest.name, stringResource(R.string.nav_budget), Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, "nav_tab_budget")
-            UiDestinationId.FITNESS -> HabitatNavItemSpec(dest.name, stringResource(R.string.nav_fitness), Icons.Rounded.FitnessCenter, Icons.Outlined.FitnessCenter, "nav_tab_fitness")
-            UiDestinationId.HEALTH -> HabitatNavItemSpec(dest.name, stringResource(R.string.nav_health), Icons.Rounded.Favorite, Icons.Outlined.FavoriteBorder, "nav_tab_health")
-            UiDestinationId.ANKI -> HabitatNavItemSpec(dest.name, stringResource(R.string.nav_anki), Icons.Rounded.School, Icons.Outlined.School, "nav_tab_anki")
+    val navLabelToday = stringResource(R.string.nav_today)
+    val navLabelPulse = stringResource(R.string.nav_pulse)
+    val navLabelHub = stringResource(R.string.nav_hub)
+    val navLabelJourney = stringResource(R.string.nav_journey)
+    val navLabelTasks = stringResource(R.string.nav_tasks)
+    val navLabelBudget = stringResource(R.string.nav_budget)
+    val navLabelFitness = stringResource(R.string.nav_fitness)
+    val navLabelHealth = stringResource(R.string.nav_health)
+    val navLabelAnki = stringResource(R.string.nav_anki)
+    val navItems = remember(
+        visibleDestinations,
+        navLabelToday, navLabelPulse, navLabelHub, navLabelJourney,
+        navLabelTasks, navLabelBudget, navLabelFitness, navLabelHealth, navLabelAnki
+    ) {
+        visibleDestinations.map { dest ->
+            when (dest) {
+                UiDestinationId.TODAY -> HabitatNavItemSpec(dest.name, navLabelToday, Icons.Rounded.Home, Icons.Outlined.Home, "nav_tab_today")
+                UiDestinationId.PULSE -> HabitatNavItemSpec(dest.name, navLabelPulse, Icons.Rounded.Insights, Icons.Outlined.Insights, "nav_tab_pulse")
+                UiDestinationId.HUB -> HabitatNavItemSpec(dest.name, navLabelHub, Icons.Rounded.Tune, Icons.Outlined.Tune, "nav_tab_hub")
+                UiDestinationId.JOURNEY -> HabitatNavItemSpec(dest.name, navLabelJourney, Icons.Rounded.Shield, Icons.Outlined.Shield, "nav_tab_journey")
+                UiDestinationId.TASKS -> HabitatNavItemSpec(dest.name, navLabelTasks, Icons.Rounded.CheckBox, Icons.Outlined.CheckBox, "nav_tab_tasks")
+                UiDestinationId.BUDGET -> HabitatNavItemSpec(dest.name, navLabelBudget, Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, "nav_tab_budget")
+                UiDestinationId.FITNESS -> HabitatNavItemSpec(dest.name, navLabelFitness, Icons.Rounded.FitnessCenter, Icons.Outlined.FitnessCenter, "nav_tab_fitness")
+                UiDestinationId.HEALTH -> HabitatNavItemSpec(dest.name, navLabelHealth, Icons.Rounded.Favorite, Icons.Outlined.FavoriteBorder, "nav_tab_health")
+                UiDestinationId.ANKI -> HabitatNavItemSpec(dest.name, navLabelAnki, Icons.Rounded.School, Icons.Outlined.School, "nav_tab_anki")
+            }
         }
-    }
-
-    val activePresetName = remember(uiConfig.activePresetId, uiConfig.customPresets) {
-        HabitatBuiltInPresets.byId(uiConfig.activePresetId)?.name
-            ?: uiConfig.customPresets.firstOrNull { it.id == uiConfig.activePresetId }?.name
-            ?: if (uiConfig.activePresetId.startsWith("reroll_")) "Rerolled Palette" else "Custom"
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -526,6 +564,7 @@ fun HabitatNavigationHost(
             showBossesOverlay,
             showShopForgeOverlay,
             showCombatArenaOverlay,
+            showSkillTreeOverlay,
             showWrappedOverlay,
             showGamblingOverlay,
             showSynergyDiscoveryOverlay,
@@ -537,6 +576,7 @@ fun HabitatNavigationHost(
                 showSynergyDiscoveryOverlay -> "SYNERGY_DISCOVERY_OVERLAY"
                 showShopForgeOverlay -> "SHOP_FORGE_OVERLAY"
                 showCombatArenaOverlay -> "COMBAT_ARENA_OVERLAY"
+                showSkillTreeOverlay -> "SKILL_TREE_OVERLAY"
                 showWrappedOverlay -> "WRAPPED_OVERLAY"
                 showGamblingOverlay -> "GAMBLING_OVERLAY"
                 showBossesOverlay -> "BOSSES_OVERLAY"
@@ -548,7 +588,7 @@ fun HabitatNavigationHost(
                 gamblingEnabled = gamblingSnapshot.gamblingEnabled,
                 currentRouteKey = routeKey,
                 widthDp = maxWidth.value.toInt(),
-                activeDeepFocusSession = RpgMoodAndScreenMapper.shouldAutoHideChrome(routeKey)
+                activeDeepFocusSession = RpgMoodAndScreenMapper.shouldAutoHideChrome(routeKey) || routeKey == "SKILL_TREE_OVERLAY"
             )
         }
         val compactNavItems = remember(navDecision.visibleTopLevelIds, navItems) {
@@ -593,6 +633,7 @@ fun HabitatNavigationHost(
             showSynergyDiscoveryOverlay -> "SYNERGY_DISCOVERY_OVERLAY"
             showShopForgeOverlay -> "SHOP_FORGE_OVERLAY"
             showCombatArenaOverlay -> "COMBAT_ARENA_OVERLAY"
+            showSkillTreeOverlay -> "SKILL_TREE_OVERLAY"
             showWrappedOverlay -> "WRAPPED_OVERLAY"
             showGamblingOverlay -> "GAMBLING_OVERLAY"
             showBossesOverlay -> "BOSSES_OVERLAY"
@@ -606,12 +647,11 @@ fun HabitatNavigationHost(
             HabitatWindowLayoutSpec.contentRoleForRoute(activeRouteKey)
         }
         val routeMaxWidthDp = remember(windowMetrics.widthClass, activeContentRole, styleTokens.maxContentWidthDp) {
-            HabitatWindowLayoutSpec.resolveReadableMaxWidthDp(windowMetrics.widthClass, activeContentRole)?.dp
-                ?: if (activeContentRole == com.habitat.companion.v3.core.ui.layout.HabitatContentRole.MULTI_PANE_WORKSPACE) {
-                    androidx.compose.ui.unit.Dp.Unspecified
-                } else {
-                    styleTokens.maxContentWidthDp
-                }
+            HabitatWindowLayoutSpec.resolveRouteMaxWidthDp(
+                widthClass = windowMetrics.widthClass,
+                contentRole = activeContentRole,
+                userMaxContentWidthDp = styleTokens.maxContentWidthDp.value.toInt()
+            )?.dp ?: androidx.compose.ui.unit.Dp.Unspecified
         }
         val mainContent: @Composable (Modifier) -> Unit = { contentModifier ->
             Box(
@@ -665,10 +705,32 @@ fun HabitatNavigationHost(
 
                         "COMBAT_ARENA_OVERLAY" -> CombatArenaRoute(
                             container = container,
-                            rpgEngineEnabled = isRpgEngineEnabled(onboardingState.enabledModules),
+                            rpgEngineEnabled = rpgEngineEnabled,
                             scope = scope,
                             snackbarHostState = snackbarHostState,
                             onBack = { showCombatArenaOverlay = false }
+                        )
+
+                        "SKILL_TREE_OVERLAY" -> SkillTreeOverlayRoute(
+                            container = container,
+                            unlockedLegacySkillIds = unlockedSkillIds,
+                            totalLegacyPoints = maxOf(dungeonRuns.sumOf { it.skillPointsEarned }, bosses.count { it.defeated }),
+                            onUnlockLegacySkill = { skillId ->
+                                scope.launch {
+                                    repository.unlockSkillNode(skillId, System.currentTimeMillis())
+                                        .onSuccess { outcome ->
+                                            if (outcome.newlyUnlocked) {
+                                                snackbarHostState.showSnackbar("Skill unlocked • ${outcome.remainingPoints} SP left")
+                                            }
+                                        }
+                                        .onFailure { err ->
+                                            snackbarHostState.showSnackbar(err.message ?: "Could not unlock skill")
+                                        }
+                                }
+                            },
+                            scope = scope,
+                            snackbarHostState = snackbarHostState,
+                            onBack = { showSkillTreeOverlay = false }
                         )
 
                         "WRAPPED_OVERLAY" -> WrappedViewerRoute(
@@ -823,7 +885,13 @@ fun HabitatNavigationHost(
                                     onOpenShopForge = { showShopForgeOverlay = true },
                                     onOpenCombatArena = { showCombatArenaOverlay = true },
                                     onOpenWrapped = { showWrappedOverlay = true },
-                                    onOpenSynergyBoard = { showSynergyDiscoveryOverlay = true }
+                                    onOpenSynergyBoard = { showSynergyDiscoveryOverlay = true },
+                                    onEnableRpgEngine = {
+                                        scope.launch {
+                                            container.onboardingCoordinator.setModuleEnabled(HabitatModuleId.RPG_ENGINE, true)
+                                            snackbarHostState.showSnackbar("RPG Engine enabled.")
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -1000,14 +1068,17 @@ fun HabitatNavigationHost(
                                     IntegrationId.FINANCE_ALERTS to (notifEnabled || (financeSmsScanEnabled && hasPerm(Manifest.permission.READ_SMS)))
                                 )
                             }
-                            HubScreen(
+                            ControlShellScreen(
                                 uiConfig = uiConfig,
                                 systemDark = systemDark,
+                                enabledModules = onboardingState.enabledModules,
                                 enabledSpokes = enabledSpokes,
                                 spokePermissionsGranted = spokePermissionsGranted,
+                                rpgEngineEnabled = rpgEngineEnabled,
+                                gamblingEnabled = gamblingSnapshot.gamblingEnabled,
                                 taskCount = tasks.size,
                                 dungeonRunCount = dungeonRuns.size,
-                                setupBannerDismissed = setupBannerDismissed,
+                                hasSeenShellOverhaulBanner = hasSeenShellOverhaulBanner,
                                 hasExportedBackup = hasExportedBackup,
                                 financeSmsScanEnabled = financeSmsScanEnabled,
                                 transactions = transactions,
@@ -1016,11 +1087,54 @@ fun HabitatNavigationHost(
                                 backupBanner = shellState.backupBanner,
                                 presetStatusBanner = shellState.presetStatusBanner,
                                 pendingImportDto = shellState.pendingImportDto,
+                                geminiRewardsEnabled = geminiRewardsEnabled,
+                                geminiModelId = geminiModelId,
+                                maskedGeminiKeyPreview = maskedGeminiKeyPreview,
+                                localDeviceId = localDeviceId,
+                                pairedDevices = pairedDevices,
+                                seenPairingNonces = seenPairingNonces,
+                                pendingPairingDeepLinkUri = pendingPairingDeepLinkUri,
+                                encryptedBackupBanner = shellState.encryptedBackupBanner,
                                 onUpdateUiConfig = onUpdateUiConfig,
-                                onDismissSetupBanner = { onSetSetupBannerDismissed(true) },
-                                onReopenSetupBanner = { onSetSetupBannerDismissed(false) },
+                                onDismissShellOverhaulBanner = { onSetHasSeenShellOverhaulBanner(true) },
+                                onReopenShellOverhaulBanner = { onSetHasSeenShellOverhaulBanner(false) },
+                                onResetUiAndNavToDefaults = onResetUiAndNavToDefaults,
+                                onSetModuleEnabled = { moduleId, enable ->
+                                    scope.launch {
+                                        if (moduleId == HabitatModuleId.GAMBLING_STAKES) {
+                                            container.rpgGamblingCoordinator.setGamblingEnabled(enable)
+                                        }
+                                        container.onboardingCoordinator.setModuleEnabled(moduleId, enable)
+                                        moduleId.toIntegrationIdOrNull()?.let { spokeId ->
+                                            onSetSpokeEnabled(spokeId, enable)
+                                            if (enable) {
+                                                eventBus.tryEmit(
+                                                    HabitatEvent.IntegrationActivated(
+                                                        integrationId = spokeId.name,
+                                                        timestampEpochMs = System.currentTimeMillis()
+                                                    )
+                                                )
+                                            } else if (spokeId == IntegrationId.FINANCE_ALERTS) {
+                                                onSetFinanceSmsScanEnabled(false)
+                                            }
+                                        }
+                                        if (moduleId == HabitatModuleId.GEMINI_AI) {
+                                            onSetGeminiRewardsEnabled(enable)
+                                        }
+                                    }
+                                },
+                                onConfirmGamblingOptIn = {
+                                    scope.launch {
+                                        container.rpgGamblingCoordinator.setGamblingEnabled(true)
+                                        container.onboardingCoordinator.setModuleEnabled(HabitatModuleId.GAMBLING_STAKES, true)
+                                        snackbarHostState.showSnackbar("Fair-Play Corner enabled (applyMultipliers = false).")
+                                    }
+                                },
                                 onActivateSpoke = { id ->
                                     onSetSpokeEnabled(id, true)
+                                    scope.launch {
+                                        container.onboardingCoordinator.setModuleEnabled(HabitatModuleId.fromIntegrationId(id), true)
+                                    }
                                     eventBus.tryEmit(
                                         HabitatEvent.IntegrationActivated(
                                             integrationId = id.name,
@@ -1033,11 +1147,15 @@ fun HabitatNavigationHost(
                                 },
                                 onDeactivateSpoke = { id ->
                                     onSetSpokeEnabled(id, false)
+                                    scope.launch {
+                                        container.onboardingCoordinator.setModuleEnabled(HabitatModuleId.fromIntegrationId(id), false)
+                                    }
                                     if (id == IntegrationId.FINANCE_ALERTS) onSetFinanceSmsScanEnabled(false)
                                 },
                                 onTriggerSpokeAction = triggerSpokePermissionOrAction,
                                 onRefreshSpokes = refreshEnabledSpokes,
                                 onOpenSynergyOverview = { showSynergyOverlay = true },
+                                onOpenSynergyDiscovery = { showSynergyDiscoveryOverlay = true },
                                 onOpenToday = { currentDest = UiDestinationId.TODAY },
                                 onOpenJourneyMap = {
                                     initialJourneyTab = JourneyTab.MAP
@@ -1047,18 +1165,50 @@ fun HabitatNavigationHost(
                                         showBossesOverlay = true
                                     }
                                 },
-                                onOpenJourneySkillTree = {
-                                    initialJourneyTab = JourneyTab.SKILL_TREE
-                                    if (UiDestinationId.JOURNEY in visibleDestinations) {
-                                        currentDest = UiDestinationId.JOURNEY
-                                    } else {
-                                        showBossesOverlay = true
+                                onOpenCombatArena = { showCombatArenaOverlay = true },
+                                onOpenSkillTree = { showSkillTreeOverlay = true },
+                                onOpenShopForge = { showShopForgeOverlay = true },
+                                onOpenWrapped = { showWrappedOverlay = true },
+                                onOpenGambling = { showGamblingOverlay = true },
+                                onRunSetup = {
+                                    scope.launch { container.onboardingCoordinator.requestSetupReplay() }
+                                },
+                                onReplayWalkthrough = {
+                                    scope.launch { container.onboardingCoordinator.requestWalkthroughReplay() }
+                                },
+                                onQuickCreate = { actionId ->
+                                    when (actionId) {
+                                        QuickCreateActionId.NEW_TASK -> {
+                                            currentDest = if (UiDestinationId.TASKS in visibleDestinations) UiDestinationId.TASKS else UiDestinationId.TODAY
+                                        }
+                                        QuickCreateActionId.NEW_SUBTASK -> showQuickSubtaskDialog = true
+                                        QuickCreateActionId.NEW_BOSS -> showQuickBossDialog = true
+                                        QuickCreateActionId.NEW_DUNGEON_RUN -> {
+                                            scope.launch {
+                                                container.onboardingCoordinator.setModuleEnabled(HabitatModuleId.RPG_ENGINE, true)
+                                                val nextRun = repository.startNextDungeonRun(
+                                                    bossId = activeBoss?.id,
+                                                    bossName = activeBoss?.name,
+                                                    nowEpochMs = System.currentTimeMillis()
+                                                )
+                                                snackbarHostState.showSnackbar("Started Week ${nextRun.weekIndex} dungeon run")
+                                                showBossesOverlay = true
+                                            }
+                                        }
+                                        QuickCreateActionId.SAVE_UI_PRESET -> {
+                                            launchers.exportPreset("habitat-preset-${uiConfig.activePresetId}.json")
+                                        }
+                                        QuickCreateActionId.IMPORT_OPENGYM_WORKOUT -> launchers.openGymImportPicker()
+                                        QuickCreateActionId.PASTE_FINANCE_TRANSACTION -> {
+                                            if (UiDestinationId.BUDGET in visibleDestinations) {
+                                                currentDest = UiDestinationId.BUDGET
+                                            } else {
+                                                currentDest = UiDestinationId.PULSE
+                                            }
+                                        }
+                                        QuickCreateActionId.START_CURBOX_FOCUS -> showQuickCurboxDialog = true
                                     }
                                 },
-                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
-                                geminiRewardsEnabled = geminiRewardsEnabled,
-                                geminiModelId = geminiModelId,
-                                maskedGeminiKeyPreview = maskedGeminiKeyPreview,
                                 onToggleGeminiRewards = onSetGeminiRewardsEnabled,
                                 onSelectGeminiModelId = onSetGeminiModelId,
                                 onSaveGeminiApiKey = { key ->
@@ -1098,11 +1248,6 @@ fun HabitatNavigationHost(
                                     }
                                 },
                                 onCancelImportOverwrite = { shellState.pendingImportDto = null },
-                                activePresetName = activePresetName,
-                                localDeviceId = localDeviceId,
-                                pairedDevices = pairedDevices,
-                                seenPairingNonces = seenPairingNonces,
-                                pendingPairingDeepLinkUri = pendingPairingDeepLinkUri,
                                 onClearPendingPairingDeepLink = onClearPendingPairingDeepLink,
                                 onExportCurrentSnapshot = { repository.exportCurrentBackup() },
                                 onApplyMergedSync = { outcome ->
@@ -1124,13 +1269,13 @@ fun HabitatNavigationHost(
                                 onRevokePairedDevice = { deviceId ->
                                     onSetPairedDevices(LanPairingGuard.revokeDevice(pairedDevices, deviceId))
                                 },
-                                encryptedBackupBanner = shellState.encryptedBackupBanner,
                                 onRequestExportEncryptedBackup = { passphrase ->
                                     launchers.exportEncryptedBackup("habitat-backup-${LocalDate.now()}.hbtenc", passphrase)
                                 },
                                 onRequestImportEncryptedBackup = { passphrase ->
                                     launchers.importEncryptedBackup(passphrase)
-                                }
+                                },
+                                onShowMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
                             )
                         }
                     }
@@ -1143,6 +1288,7 @@ fun HabitatNavigationHost(
             showSynergyDiscoveryOverlay = false
             showShopForgeOverlay = false
             showCombatArenaOverlay = false
+            showSkillTreeOverlay = false
             showWrappedOverlay = false
             showGamblingOverlay = false
             showBossesOverlay = false
@@ -1182,6 +1328,115 @@ fun HabitatNavigationHost(
             )
         }
 
+        if (showSetupDialog) {
+            HabitatFullSetupDialog(
+                enabledModules = onboardingState.enabledModules,
+                onToggleModule = { moduleId, enable ->
+                    scope.launch {
+                        container.onboardingCoordinator.setModuleEnabled(moduleId, enable)
+                        moduleId.toIntegrationIdOrNull()?.let { spokeId -> onSetSpokeEnabled(spokeId, enable) }
+                        if (moduleId == HabitatModuleId.GEMINI_AI) onSetGeminiRewardsEnabled(enable)
+                    }
+                },
+                onComplete = {
+                    showSetupDialog = false
+                    scope.launch {
+                        container.onboardingCoordinator.markSetupCompleted(true)
+                        container.onboardingCoordinator.clearReplayRequest()
+                        snackbarHostState.showSnackbar("Setup complete — all settings stay editable in Hub.")
+                    }
+                },
+                onDismiss = {
+                    showSetupDialog = false
+                    scope.launch { container.onboardingCoordinator.clearReplayRequest() }
+                }
+            )
+        }
+
+        if (showWalkthroughDialog) {
+            HabitatWalkthroughDialog(
+                onComplete = {
+                    showWalkthroughDialog = false
+                    scope.launch {
+                        container.onboardingCoordinator.markWalkthroughCompleted(true)
+                        container.onboardingCoordinator.clearReplayRequest()
+                        snackbarHostState.showSnackbar("Walkthrough complete.")
+                    }
+                },
+                onDismiss = {
+                    showWalkthroughDialog = false
+                    scope.launch { container.onboardingCoordinator.clearReplayRequest() }
+                }
+            )
+        }
+
+        if (showQuickSubtaskDialog) {
+            QuickCreateSubtaskDialog(
+                tasks = tasks,
+                onAddSubtask = { taskId, title ->
+                    scope.launch {
+                        repository.addSubtask(taskId, title)
+                        snackbarHostState.showSnackbar("Added subtask \"$title\".")
+                    }
+                },
+                onDismiss = { showQuickSubtaskDialog = false }
+            )
+        }
+
+        if (showQuickBossDialog) {
+            QuickCreateBossDialog(
+                onCreateBoss = { name, maxHp ->
+                    scope.launch {
+                        container.onboardingCoordinator.setModuleEnabled(HabitatModuleId.RPG_ENGINE, true)
+                        val nowMs = System.currentTimeMillis()
+                        val newBoss = BossState(
+                            id = UUID.randomUUID().toString(),
+                            name = name,
+                            weekStartEpochDay = LocalDate.now().toEpochDay(),
+                            maxHp = maxHp,
+                            currentHp = maxHp,
+                            defeated = false,
+                            resetCount = 0,
+                            startDateEpochMs = nowMs
+                        )
+                        repository.upsertBoss(newBoss)
+                        selectedBossId = newBoss.id
+                        snackbarHostState.showSnackbar("Created boss \"$name\" ($maxHp HP).")
+                    }
+                },
+                onDismiss = { showQuickBossDialog = false }
+            )
+        }
+
+        if (showQuickCurboxDialog) {
+            QuickStartCurboxFocusDialog(
+                defaultPackage = selectedCurboxPackage,
+                onStartFocus = { pkg, groupId, minutes ->
+                    scope.launch {
+                        when (val res = container.spokeCoordinator.startCurboxFocus(pkg, groupId, minutes)) {
+                            is CurboxStartResult.Started -> {
+                                snackbarHostState.showSnackbar("Started ${res.minutes}-min Curbox focus session (+1 step)")
+                                refreshEnabledSpokes()
+                            }
+                            is CurboxStartResult.Denied -> snackbarHostState.showSnackbar(res.reason)
+                            is CurboxStartResult.Failed -> snackbarHostState.showSnackbar(res.reason)
+                        }
+                    }
+                },
+                onDismiss = { showQuickCurboxDialog = false }
+            )
+        }
+
+        val selectedNavId = when {
+            showBossesOverlay && compactNavItems.any { it.id == UiDestinationId.JOURNEY.name } -> UiDestinationId.JOURNEY.name
+            else -> currentDest.name
+        }
+        val compactBarMode = HabitatShellNavMapper.resolveCompactNavBarMode(
+            tabCount = compactNavItems.size,
+            preferredChromeStyle = uiConfig.navChromeStyle,
+            simpleMode = styleTokens.simpleMode
+        )
+
         HabitatAdaptiveScaffold(
             containerColor = Color.Transparent,
             allowFullWidthContent = true,
@@ -1193,7 +1448,7 @@ fun HabitatNavigationHost(
                     )
                     HabitatWideNavigationRail(
                         items = compactNavItems,
-                        selectedId = currentDest.name,
+                        selectedId = selectedNavId,
                         labelMode = styleTokens.navLabelMode,
                         forceCollapsed = forceCollapsed,
                         onSelect = onSelectNav
@@ -1201,12 +1456,20 @@ fun HabitatNavigationHost(
                 }
             },
             floatingBar = {
-                if (floatingTabItems.size in 3..5) {
+                if (compactBarMode == CompactNavBarMode.FLOATING_PILL && floatingTabItems.size in 3..5) {
                     HabitatFloatingNavBar(
                         items = floatingTabItems,
-                        selectedId = currentDest.name,
+                        selectedId = selectedNavId,
                         onSelect = onSelectNav,
-                        visible = navDecision.shouldShowNavBar
+                        visible = navDecision.shouldShowNavBar,
+                        labelMode = styleTokens.navLabelMode
+                    )
+                } else if (navDecision.shouldShowNavBar && compactNavItems.isNotEmpty()) {
+                    HabitatShortNavigationBar(
+                        items = compactNavItems,
+                        selectedId = selectedNavId,
+                        labelMode = styleTokens.navLabelMode,
+                        onSelect = onSelectNav
                     )
                 }
             }

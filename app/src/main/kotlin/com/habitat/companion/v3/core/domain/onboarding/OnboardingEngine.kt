@@ -215,4 +215,31 @@ object OnboardingEngine {
         state.copy(
             pendingCelebrationQueue = state.pendingCelebrationQueue.filterNot { it.isSyntheticDev }
         )
+
+    fun requestSetupReplay(state: OnboardingState): OnboardingState =
+        state.copy(pendingReplayRequest = OnboardingReplayRequest.SETUP)
+
+    fun requestWalkthroughReplay(state: OnboardingState): OnboardingState =
+        state.copy(pendingReplayRequest = OnboardingReplayRequest.WALKTHROUGH)
+
+    fun clearReplayRequest(state: OnboardingState): OnboardingState =
+        state.copy(pendingReplayRequest = OnboardingReplayRequest.NONE)
+
+    fun shouldPresentSetup(state: OnboardingState): Boolean =
+        !state.hasCompletedSetup || state.pendingReplayRequest == OnboardingReplayRequest.SETUP
+
+    fun shouldPresentWalkthrough(state: OnboardingState): Boolean =
+        state.pendingReplayRequest == OnboardingReplayRequest.WALKTHROUGH ||
+            (state.hasCompletedSetup && !state.hasCompletedWalkthrough)
+
+    /**
+     * Resets ONLY setup/walkthrough completion and replay flags without modifying
+     * enabledModules, introSeenModules, unlockedSynergyIds, or celebrationShownIds.
+     */
+    fun resetReplayFlagsOnly(state: OnboardingState): OnboardingState =
+        state.copy(
+            hasCompletedSetup = false,
+            hasCompletedWalkthrough = false,
+            pendingReplayRequest = OnboardingReplayRequest.NONE
+        )
 }

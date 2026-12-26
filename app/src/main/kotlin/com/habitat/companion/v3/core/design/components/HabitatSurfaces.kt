@@ -1,6 +1,7 @@
 package com.habitat.companion.v3.core.design.components
 
 import android.util.Log
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
@@ -26,11 +28,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.habitat.companion.v3.BuildConfig
 import com.habitat.companion.v3.core.design.theme.HabitatShapeTokens
 import com.habitat.companion.v3.core.design.theme.HabitatSpacing
+import com.habitat.companion.v3.core.design.theme.HabitatTouchTargets
 import com.habitat.companion.v3.core.design.theme.LocalHabitatStyleTokens
 import com.habitat.companion.v3.core.design.theme.habitatTactilePress
 
@@ -56,6 +62,8 @@ fun HabitatSectionCard(
         pixelShapesEnabled = LocalHabitatStyleTokens.current.rpgPixelShapesEnabled
     ),
     contentPadding: Dp = HabitatSpacing.Lg,
+    tonalElevation: Dp = 1.dp,
+    border: BorderStroke? = null,
     onClick: (() -> Unit)? = null,
     testTag: String? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -73,7 +81,16 @@ fun HabitatSectionCard(
     val tagModifier = if (testTag != null) Modifier.testTag(testTag) else Modifier
     val baseModifier = modifier
         .fillMaxWidth()
-        .then(if (onClick != null) Modifier.habitatTactilePress(interactionSource) else Modifier)
+        .then(
+            if (onClick != null) {
+                Modifier
+                    .heightIn(min = HabitatTouchTargets.Minimum)
+                    .semantics { role = Role.Button }
+                    .habitatTactilePress(interactionSource)
+            } else {
+                Modifier
+            }
+        )
         .then(tagModifier)
 
     val innerContent: @Composable () -> Unit = {
@@ -139,7 +156,8 @@ fun HabitatSectionCard(
             shape = shape,
             color = containerColor,
             contentColor = contentColor,
-            tonalElevation = 1.dp,
+            tonalElevation = tonalElevation,
+            border = border,
             interactionSource = interactionSource,
             content = innerContent
         )
@@ -149,7 +167,8 @@ fun HabitatSectionCard(
             shape = shape,
             color = containerColor,
             contentColor = contentColor,
-            tonalElevation = 1.dp,
+            tonalElevation = tonalElevation,
+            border = border,
             content = innerContent
         )
     }

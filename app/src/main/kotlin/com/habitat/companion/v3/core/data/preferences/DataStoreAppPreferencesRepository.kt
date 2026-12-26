@@ -1,6 +1,7 @@
 package com.habitat.companion.v3.core.data.preferences
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -17,8 +18,11 @@ import com.habitat.companion.v3.core.domain.model.ThemeMode
 import com.habitat.companion.v3.core.domain.timebank.TimeBankConfig
 import com.habitat.companion.v3.core.domain.ui.HabitatUiConfig
 import com.habitat.companion.v3.core.domain.ui.ThemePaletteMode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 private val Context.habitatSlice0DataStore by preferencesDataStore(name = "habitat_v3_preferences")
@@ -44,36 +48,50 @@ class DataStoreAppPreferencesRepository(
         val WARNING_DISPLAY_CONFIG_JSON = stringPreferencesKey("warning_display_config_json")
         val FRICTION_CONSEQUENCE_POLICY_JSON = stringPreferencesKey("friction_consequence_policy_json")
         val DEV_LAB_ENABLED = booleanPreferencesKey("dev_lab_enabled")
+        val HAS_SEEN_SHELL_OVERHAUL_BANNER = booleanPreferencesKey("has_seen_shell_overhaul_banner")
     }
 
     override val themeMode: Flow<ThemeMode> = context.habitatSlice0DataStore.data.map { prefs ->
         val raw = prefs[Keys.THEME_MODE]
         raw?.let { name ->
             ThemeMode.entries.firstOrNull { it.name == name }
+                ?: run {
+                    Log.w(TAG, "Unknown theme_mode '$name'; falling back to AMOLED_DARK")
+                    null
+                }
         } ?: ThemeMode.AMOLED_DARK
     }
 
     override suspend fun setThemeMode(mode: ThemeMode) {
-        context.habitatSlice0DataStore.edit { prefs ->
-            prefs[Keys.THEME_MODE] = mode.name
-            val existingRaw = prefs[Keys.UI_CONFIG_JSON]
-            val existing = existingRaw?.let { HabitatUiConfigCodec.decodeConfig(it).getOrNull() }
-                ?: HabitatUiConfig()
-            val mappedPalette = when (mode) {
-                ThemeMode.SYSTEM -> ThemePaletteMode.SYSTEM
-                ThemeMode.AMOLED_DARK -> ThemePaletteMode.AMOLED_DARK
-                ThemeMode.WARM_PAPER -> ThemePaletteMode.WARM_PAPER
+        withContext(Dispatchers.Default) {
+            context.habitatSlice0DataStore.edit { prefs ->
+                prefs[Keys.THEME_MODE] = mode.name
+                val existingRaw = prefs[Keys.UI_CONFIG_JSON]
+                val existing = existingRaw?.let { raw ->
+                    HabitatUiConfigCodec.decodeConfigInternal(raw)
+                        .onFailure { err -> Log.w(TAG, "Failed to decode ui_config_json in setThemeMode; using defaults", err) }
+                        .getOrNull()
+                } ?: HabitatUiConfig()
+                val mappedPalette = when (mode) {
+                    ThemeMode.SYSTEM -> ThemePaletteMode.SYSTEM
+                    ThemeMode.AMOLED_DARK -> ThemePaletteMode.AMOLED_DARK
+                    ThemeMode.WARM_PAPER -> ThemePaletteMode.WARM_PAPER
+                }
+                prefs[Keys.UI_CONFIG_JSON] = HabitatUiConfigCodec.encodeConfigInternal(
+                    existing.copy(paletteMode = mappedPalette)
+                )
             }
-            prefs[Keys.UI_CONFIG_JSON] = HabitatUiConfigCodec.encodeConfig(
-                existing.copy(paletteMode = mappedPalette)
-            )
         }
     }
 
     override val uiConfig: Flow<HabitatUiConfig> = context.habitatSlice0DataStore.data.map { prefs ->
         val raw = prefs[Keys.UI_CONFIG_JSON]
         if (!raw.isNullOrBlank()) {
-            HabitatUiConfigCodec.decodeConfig(raw).getOrElse { HabitatUiConfig() }
+            HabitatUiConfigCodec.decodeConfigInternalWithMigration(raw)
+                .onFailure { err -> Log.w(TAG, "Failed to decode ui_config_json; falling back to defaults", err) }
+                .getOrNull()
+                ?.config
+                ?: HabitatUiConfig()
         } else {
             val legacyTheme = prefs[Keys.THEME_MODE]?.let { name ->
                 ThemeMode.entries.firstOrNull { it.name == name }
@@ -85,11 +103,13 @@ class DataStoreAppPreferencesRepository(
             }
             HabitatUiConfig(paletteMode = palette).sanitized()
         }
-    }
+    }.flowOn(Dispatchers.Default)
 
     override suspend fun setUiConfig(config: HabitatUiConfig) {
-        val clean = config.sanitized()
-        val encoded = HabitatUiConfigCodec.encodeConfig(clean)
+        val clean = config.copy(uiShellVersion = HabitatUiConfig.CURRENT_UI_SHELL_VERSION).sanitized()
+        val encoded = withContext(Dispatchers.Default) {
+            HabitatUiConfigCodec.encodeConfigInternal(clean)
+        }
         context.habitatSlice0DataStore.edit { prefs ->
             prefs[Keys.UI_CONFIG_JSON] = encoded
             prefs[Keys.THEME_MODE] = clean.toLegacyThemeMode().name
@@ -187,12 +207,12 @@ class DataStoreAppPreferencesRepository(
     override val pairedDevices: Flow<List<com.habitat.companion.v3.core.domain.sync.PairedDeviceRecord>> =
         context.habitatSlice0DataStore.data.map { prefs ->
             decodePairedDevices(prefs[Keys.PAIRED_DEVICES_JSON])
-        }
+        }.flowOn(Dispatchers.Default)
 
     override suspend fun setPairedDevices(
         devices: List<com.habitat.companion.v3.core.domain.sync.PairedDeviceRecord>
     ) {
-        val encoded = encodePairedDevices(devices)
+        val encoded = withContext(Dispatchers.Default) { encodePairedDevices(devices) }
         context.habitatSlice0DataStore.edit { prefs ->
             prefs[Keys.PAIRED_DEVICES_JSON] = encoded
         }
@@ -250,7 +270,10 @@ class DataStoreAppPreferencesRepository(
                     )
                 }
             }
-            }.getOrElse { emptyList() }
+            }.getOrElse { err ->
+                Log.w(TAG, "Failed to decode lan_paired_devices_json; returning empty list", err)
+                emptyList()
+            }
     }
 
     private val wave1bJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -262,15 +285,20 @@ class DataStoreAppPreferencesRepository(
         } else {
             runCatching {
                 wave1bJson.decodeFromString(TimeBankConfigBackupDto.serializer(), raw).toDomain()
-            }.getOrElse { TimeBankConfig() }
+            }.getOrElse { err ->
+                Log.w(TAG, "Failed to decode time_bank_config_json; falling back to defaults", err)
+                TimeBankConfig()
+            }
         }
-    }
+    }.flowOn(Dispatchers.Default)
 
     override suspend fun setTimeBankConfig(config: TimeBankConfig) {
-        val encoded = wave1bJson.encodeToString(
-            TimeBankConfigBackupDto.serializer(),
-            TimeBankConfigBackupDto.fromDomain(config.sanitized())
-        )
+        val encoded = withContext(Dispatchers.Default) {
+            wave1bJson.encodeToString(
+                TimeBankConfigBackupDto.serializer(),
+                TimeBankConfigBackupDto.fromDomain(config.sanitized())
+            )
+        }
         context.habitatSlice0DataStore.edit { prefs ->
             prefs[Keys.TIME_BANK_CONFIG_JSON] = encoded
         }
@@ -283,15 +311,20 @@ class DataStoreAppPreferencesRepository(
         } else {
             runCatching {
                 wave1bJson.decodeFromString(WarningDisplayConfigBackupDto.serializer(), raw).toDomain()
-            }.getOrElse { WarningDisplayConfig() }
+            }.getOrElse { err ->
+                Log.w(TAG, "Failed to decode warning_display_config_json; falling back to defaults", err)
+                WarningDisplayConfig()
+            }
         }
-    }
+    }.flowOn(Dispatchers.Default)
 
     override suspend fun setWarningDisplayConfig(config: WarningDisplayConfig) {
-        val encoded = wave1bJson.encodeToString(
-            WarningDisplayConfigBackupDto.serializer(),
-            WarningDisplayConfigBackupDto.fromDomain(config.sanitized())
-        )
+        val encoded = withContext(Dispatchers.Default) {
+            wave1bJson.encodeToString(
+                WarningDisplayConfigBackupDto.serializer(),
+                WarningDisplayConfigBackupDto.fromDomain(config.sanitized())
+            )
+        }
         context.habitatSlice0DataStore.edit { prefs ->
             prefs[Keys.WARNING_DISPLAY_CONFIG_JSON] = encoded
         }
@@ -311,18 +344,23 @@ class DataStoreAppPreferencesRepository(
                         rpgGoldPenaltySuggested = obj.optInt("rpgGoldPenaltySuggested", 25),
                         recordPermanentLedgerEntry = obj.optBoolean("recordPermanentLedgerEntry", true)
                     ).sanitized()
-                }.getOrElse { FrictionConsequencePolicy() }
+                }.getOrElse { err ->
+                    Log.w(TAG, "Failed to decode friction_consequence_policy_json; falling back to defaults", err)
+                    FrictionConsequencePolicy()
+                }
             }
-        }
+        }.flowOn(Dispatchers.Default)
 
     override suspend fun setFrictionConsequencePolicy(policy: FrictionConsequencePolicy) {
-        val clean = policy.sanitized()
-        val encoded = org.json.JSONObject().apply {
-            put("capRaiseCooldownHours", clean.capRaiseCooldownHours)
-            put("overrideDebtMinutes", clean.overrideDebtMinutes)
-            put("rpgGoldPenaltySuggested", clean.rpgGoldPenaltySuggested)
-            put("recordPermanentLedgerEntry", clean.recordPermanentLedgerEntry)
-        }.toString()
+        val encoded = withContext(Dispatchers.Default) {
+            val clean = policy.sanitized()
+            org.json.JSONObject().apply {
+                put("capRaiseCooldownHours", clean.capRaiseCooldownHours)
+                put("overrideDebtMinutes", clean.overrideDebtMinutes)
+                put("rpgGoldPenaltySuggested", clean.rpgGoldPenaltySuggested)
+                put("recordPermanentLedgerEntry", clean.recordPermanentLedgerEntry)
+            }.toString()
+        }
         context.habitatSlice0DataStore.edit { prefs ->
             prefs[Keys.FRICTION_CONSEQUENCE_POLICY_JSON] = encoded
         }
@@ -336,5 +374,38 @@ class DataStoreAppPreferencesRepository(
         context.habitatSlice0DataStore.edit { prefs ->
             prefs[Keys.DEV_LAB_ENABLED] = enabled
         }
+    }
+
+    override val hasSeenShellOverhaulBanner: Flow<Boolean> = context.habitatSlice0DataStore.data.map { prefs ->
+        prefs[Keys.HAS_SEEN_SHELL_OVERHAUL_BANNER] ?: false
+    }
+
+    override suspend fun setHasSeenShellOverhaulBanner(seen: Boolean) {
+        context.habitatSlice0DataStore.edit { prefs ->
+            prefs[Keys.HAS_SEEN_SHELL_OVERHAUL_BANNER] = seen
+        }
+    }
+
+    override suspend fun resetUiAndNavToDefaults(preserveUnlockedBossThemes: Boolean) {
+        withContext(Dispatchers.Default) {
+            context.habitatSlice0DataStore.edit { prefs ->
+                val existing = prefs[Keys.UI_CONFIG_JSON]?.takeIf { it.isNotBlank() }?.let { raw ->
+                    HabitatUiConfigCodec.decodeConfigInternal(raw)
+                        .onFailure { err -> Log.w(TAG, "Failed to decode ui_config_json during reset; resetting cleanly", err) }
+                        .getOrNull()
+                } ?: HabitatUiConfig()
+                val resetConfig = existing.withUiAndNavResetToDefaults(
+                    preserveUnlockedBossThemes = preserveUnlockedBossThemes
+                )
+                prefs[Keys.UI_CONFIG_JSON] = HabitatUiConfigCodec.encodeConfigInternal(resetConfig)
+                prefs[Keys.THEME_MODE] = resetConfig.toLegacyThemeMode().name
+                prefs[Keys.SETUP_BANNER_DISMISSED] = false
+                prefs[Keys.HAS_SEEN_SHELL_OVERHAUL_BANNER] = false
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "AppPrefsRepo"
     }
 }

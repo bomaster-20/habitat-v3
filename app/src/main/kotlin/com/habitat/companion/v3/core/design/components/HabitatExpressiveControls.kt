@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,9 +43,13 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.habitat.companion.v3.core.design.theme.HabitatMotion
+import com.habitat.companion.v3.core.design.theme.HabitatTouchTargets
 import com.habitat.companion.v3.core.design.theme.LocalHabitatColors
 import com.habitat.companion.v3.core.design.theme.LocalHabitatStyleTokens
 import com.habitat.companion.v3.core.design.theme.expressivePressScale
+import com.habitat.companion.v3.core.design.theme.habitatMinimumTouchTarget
+import com.habitat.companion.v3.core.design.theme.habitatSwitchSemantics
+import com.habitat.companion.v3.core.design.theme.rememberEffectiveReducedMotion
 import com.habitat.companion.v3.core.design.theme.tabular
 import kotlin.math.roundToInt
 
@@ -70,7 +75,8 @@ fun HabitatExpressiveButton(
     val shape = tokens.buttonShape()
 
     val taggedModifier = modifier
-        .heightIn(min = 48.dp)
+        .widthIn(min = HabitatTouchTargets.Minimum)
+        .heightIn(min = HabitatTouchTargets.Minimum)
         .expressivePressScale(interactionSource, pressedScale = 0.94f)
         .let { if (testTag != null) it.testTag(testTag) else it }
 
@@ -116,11 +122,12 @@ fun HabitatExpressiveToggle(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    testTag: String? = null
+    testTag: String? = null,
+    semanticsLabel: String? = null
 ) {
     val colors = LocalHabitatColors.current
     val tokens = LocalHabitatStyleTokens.current
-    val reducedMotion = HabitatMotion.isReducedMotion()
+    val reducedMotion = rememberEffectiveReducedMotion()
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
 
@@ -157,7 +164,8 @@ fun HabitatExpressiveToggle(
 
     Box(
         modifier = modifier
-            .heightIn(min = 48.dp)
+            .habitatMinimumTouchTarget()
+            .habitatSwitchSemantics(checked = checked, label = semanticsLabel)
             .let { if (testTag != null) it.testTag(testTag) else it }
             .clickable(
                 enabled = enabled,
@@ -213,7 +221,7 @@ fun HabitatExpressiveSlider(
 ) {
     val colors = LocalHabitatColors.current
     val tokens = LocalHabitatStyleTokens.current
-    val reducedMotion = HabitatMotion.isReducedMotion()
+    val reducedMotion = rememberEffectiveReducedMotion()
     val haptic = LocalHapticFeedback.current
     var lastDetent by remember { mutableIntStateOf(-1) }
     val interactionSource = remember { MutableInteractionSource() }

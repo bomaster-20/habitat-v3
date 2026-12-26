@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.PauseCircle
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -26,6 +27,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -84,7 +86,8 @@ fun GamblingFairPlayScreen(
     onPause24Hours: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    latestPlayback: GamblingPlaybackState? = null
+    latestPlayback: GamblingPlaybackState? = null,
+    onOptInEnable: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
 
@@ -145,11 +148,13 @@ fun GamblingFairPlayScreen(
             }
 
             if (!guard.isAccessible) {
+                var showOptInConfirm by rememberSaveable { mutableStateOf(false) }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(HabitatSpacing.Lg),
-                    verticalArrangement = Arrangement.Center
+                    verticalArrangement = Arrangement.spacedBy(HabitatSpacing.Md, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     HabitatReadableContainer(
                         maxWidthDp = HabitatWindowLayoutSpec.MAX_GAMBLING_WIDTH_DP.dp
@@ -161,7 +166,44 @@ fun GamblingFairPlayScreen(
                             ),
                             testTag = "gambling_opted_out_card"
                         )
+                        if (onOptInEnable != null) {
+                            Button(
+                                onClick = { showOptInConfirm = true },
+                                modifier = Modifier
+                                    .padding(top = HabitatSpacing.Md)
+                                    .heightIn(min = HabitatTouchTargets.Minimum)
+                                    .testTag("gambling_opt_in_button")
+                            ) {
+                                Text("Review & Opt In")
+                            }
+                        }
                     }
+                }
+                if (showOptInConfirm && onOptInEnable != null) {
+                    AlertDialog(
+                        onDismissRequest = { showOptInConfirm = false },
+                        title = { Text("Enable Fair-Play Virtual Stakes?") },
+                        text = {
+                            Text(
+                                "Virtual play uses zero real money, zero ads, and published RTPs (applyMultipliers = false). " +
+                                    "Daily caps and a 24-hour self-exclusion pause are always enforced."
+                            )
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    showOptInConfirm = false
+                                    onOptInEnable()
+                                },
+                                modifier = Modifier.heightIn(min = HabitatTouchTargets.Minimum).testTag("gambling_opt_in_confirm_button")
+                            ) { Text("Enable Fair Play") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showOptInConfirm = false }, modifier = Modifier.heightIn(min = HabitatTouchTargets.Minimum)) {
+                                Text("Keep OFF")
+                            }
+                        }
+                    )
                 }
                 return@Surface
             }

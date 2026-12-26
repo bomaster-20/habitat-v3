@@ -1,32 +1,57 @@
 package com.habitat.companion.v3.app
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.habitat.companion.v3.core.design.theme.HabitatSpacing
 import com.habitat.companion.v3.core.design.theme.rememberEffectiveReducedMotion
 import com.habitat.companion.v3.core.domain.onboarding.HabitatModuleId
 import com.habitat.companion.v3.core.domain.rpg.gambling.GamblingPlayResult
 import com.habitat.companion.v3.core.domain.rpg.shop.DefaultShopAndRelicCatalog
 import com.habitat.companion.v3.core.domain.rpg.shop.RelicForgeResult
 import com.habitat.companion.v3.core.domain.rpg.shop.ShopPurchaseResult
+import com.habitat.companion.v3.core.domain.rpg.skills.DefaultSkillTreeCatalog
+import com.habitat.companion.v3.core.domain.rpg.skills.SkillUnlockResult
 import com.habitat.companion.v3.core.ui.gambling.GamblingAnimationSpec
 import com.habitat.companion.v3.core.ui.gambling.GamblingPlaybackState
 import com.habitat.companion.v3.core.ui.rpg.ForgeBeatTimeline
 import com.habitat.companion.v3.core.ui.rpg.ShopForgeMotionSpec
 import com.habitat.companion.v3.core.ui.rpg.ShopReceiptBeat
 import com.habitat.companion.v3.feature.gambling.GamblingFairPlayScreen
-import com.habitat.companion.v3.feature.rpg.CombatArenaScreen
-import com.habitat.companion.v3.feature.rpg.ShopAndForgeScreen
-import androidx.compose.runtime.CompositionLocalProvider
-import com.habitat.companion.v3.core.domain.rpg.skills.DefaultSkillTreeCatalog
-import com.habitat.companion.v3.core.domain.rpg.skills.SkillUnlockResult
 import com.habitat.companion.v3.feature.rpg.CanonicalSkillTreeBinding
+import com.habitat.companion.v3.feature.rpg.CombatArenaScreen
 import com.habitat.companion.v3.feature.rpg.LocalCanonicalSkillTreeBinding
+import com.habitat.companion.v3.feature.rpg.ShopAndForgeScreen
+import com.habitat.companion.v3.feature.rpg.SkillTreeContent
 import com.habitat.companion.v3.feature.synergy.SynergyDiscoveryScreen
 import com.habitat.companion.v3.feature.wrapped.WrappedViewerScreen
 import kotlinx.coroutines.CoroutineScope
@@ -300,8 +325,74 @@ fun GamblingFairPlayRoute(
                 snackbarHostState.showSnackbar("Self-exclusion pause active for 24 hours.")
             }
         },
+        onOptInEnable = {
+            scope.launch {
+                container.rpgGamblingCoordinator.setGamblingEnabled(true)
+                snackbarHostState.showSnackbar("Fair-Play Corner enabled (applyMultipliers = false).")
+            }
+        },
         onBack = onBack
     )
+}
+
+@Composable
+fun SkillTreeOverlayRoute(
+    container: HabitatAppContainer,
+    unlockedLegacySkillIds: Set<String>,
+    totalLegacyPoints: Int,
+    onUnlockLegacySkill: (String) -> Unit,
+    scope: CoroutineScope,
+    snackbarHostState: SnackbarHostState,
+    onBack: () -> Unit
+) {
+    BackHandler(onBack = onBack)
+    ProvideCanonicalSkillTreeBinding(
+        container = container,
+        scope = scope,
+        snackbarHostState = snackbarHostState
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("skill_tree_overlay_screen"),
+            color = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = HabitatSpacing.Sm, vertical = HabitatSpacing.Sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(HabitatSpacing.Xs)
+                ) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("skill_tree_back_button")) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("5-BRANCH CANONICAL DAG", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Skill Tree", style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = HabitatSpacing.Lg, vertical = HabitatSpacing.Sm)
+                ) {
+                    SkillTreeContent(
+                        unlockedSkillIds = unlockedLegacySkillIds,
+                        totalEarnedPoints = totalLegacyPoints,
+                        onUnlockSkill = onUnlockLegacySkill
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

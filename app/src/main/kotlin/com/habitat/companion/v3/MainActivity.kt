@@ -31,8 +31,8 @@ import com.habitat.companion.v3.core.design.theme.HabitatTheme
 import com.habitat.companion.v3.core.design.theme.LocalReducedMotion
 import com.habitat.companion.v3.core.design.theme.resolveIsDark
 import com.habitat.companion.v3.core.domain.ai.TaskRewardEngine
+import com.habitat.companion.v3.app.BackupBannerState
 import com.habitat.companion.v3.core.domain.ui.HabitatUiConfig
-import com.habitat.companion.v3.feature.budget.BackupBannerState
 import com.habitat.companion.v3.integration.curbox.CurboxContract
 import com.habitat.companion.v3.integration.healthconnect.AndroidHealthConnectGateway
 import com.ichi2.anki.HabitatFlashCardsContract
@@ -80,6 +80,7 @@ class MainActivity : ComponentActivity() {
             val geminiRewardsEnabled by prefs.geminiRewardsEnabled.collectAsStateWithLifecycle(initialValue = false)
             val geminiModelId by prefs.geminiModelId.collectAsStateWithLifecycle(initialValue = TaskRewardEngine.DEFAULT_MODEL)
             val setupBannerDismissed by prefs.setupBannerDismissed.collectAsStateWithLifecycle(initialValue = false)
+            val hasSeenShellOverhaulBanner by prefs.hasSeenShellOverhaulBanner.collectAsStateWithLifecycle(initialValue = false)
             val hasExportedBackup by prefs.hasExportedBackup.collectAsStateWithLifecycle(initialValue = false)
             val savedDeviceId by prefs.localDeviceId.collectAsStateWithLifecycle(initialValue = null)
             val pairedDevices by prefs.pairedDevices.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -278,6 +279,7 @@ class MainActivity : ComponentActivity() {
                         geminiRewardsEnabled = geminiRewardsEnabled,
                         geminiModelId = geminiModelId,
                         setupBannerDismissed = setupBannerDismissed,
+                        hasSeenShellOverhaulBanner = hasSeenShellOverhaulBanner,
                         hasExportedBackup = hasExportedBackup,
                         maskedGeminiKeyPreview = maskedGeminiKeyPreview,
                         localDeviceId = resolvedDeviceId,
@@ -292,6 +294,13 @@ class MainActivity : ComponentActivity() {
                         onSetGeminiRewardsEnabled = { enabled -> scope.launch { prefs.setGeminiRewardsEnabled(enabled) } },
                         onSetGeminiModelId = { modelId -> scope.launch { prefs.setGeminiModelId(modelId) } },
                         onSetSetupBannerDismissed = { dismissed -> scope.launch { prefs.setSetupBannerDismissed(dismissed) } },
+                        onSetHasSeenShellOverhaulBanner = { seen -> scope.launch { prefs.setHasSeenShellOverhaulBanner(seen) } },
+                        onResetUiAndNavToDefaults = {
+                            scope.launch {
+                                prefs.resetUiAndNavToDefaults(preserveUnlockedBossThemes = true)
+                                snackbarHostState.showSnackbar("Reset UI & navigation to new M3E defaults.")
+                            }
+                        },
                         onSaveGeminiApiKey = { rawKey ->
                             scope.launch {
                                 container.secretVault.saveGeminiApiKey(rawKey)

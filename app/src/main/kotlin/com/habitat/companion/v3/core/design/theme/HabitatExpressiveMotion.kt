@@ -9,6 +9,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,6 +18,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
@@ -184,5 +190,47 @@ fun Modifier.habitatSheetBackdropDepth(expansionFraction: Float): Modifier {
     return this.graphicsLayer {
         scaleX = scale
         scaleY = scale
+    }
+}
+
+/**
+ * Subtle spring scale feedback for selected pills, tabs, or module tiles (GPU-only).
+ * Collapses cleanly to `1f` when reduced motion is active.
+ */
+@Composable
+fun Modifier.habitatExpressiveSelectScale(
+    selected: Boolean,
+    selectedScale: Float = 1.03f
+): Modifier {
+    val reducedMotion = rememberEffectiveReducedMotion()
+    val target = if (selected && !reducedMotion) selectedScale.coerceIn(1f, 1.08f) else 1f
+    val scale by animateFloatAsState(
+        targetValue = target,
+        animationSpec = HabitatExpressiveMotion.spatialFast(reducedMotion),
+        label = "habitat_select_scale"
+    )
+    return this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+/**
+ * Guarantees WCAG / Material minimum 48dp x 48dp interactive hit area on custom clickables.
+ */
+fun Modifier.habitatMinimumTouchTarget(): Modifier =
+    this.sizeIn(minWidth = HabitatTouchTargets.Minimum, minHeight = HabitatTouchTargets.Minimum)
+
+/**
+ * Attaches TalkBack-friendly switch role, label, and On/Off state description.
+ */
+fun Modifier.habitatSwitchSemantics(
+    checked: Boolean,
+    label: String? = null
+): Modifier = this.semantics {
+    role = Role.Switch
+    stateDescription = if (checked) "On" else "Off"
+    if (!label.isNullOrBlank()) {
+        contentDescription = label
     }
 }

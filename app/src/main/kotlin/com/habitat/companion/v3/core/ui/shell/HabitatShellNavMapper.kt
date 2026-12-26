@@ -5,12 +5,18 @@ import com.habitat.companion.v3.core.design.theme.HabitatFloatingNavRules
 import com.habitat.companion.v3.core.design.theme.HabitatShellDestinationId
 import com.habitat.companion.v3.core.design.theme.HabitatWindowSizeClass
 import com.habitat.companion.v3.core.domain.onboarding.HabitatModuleId
+import com.habitat.companion.v3.core.domain.ui.NavChromeStyle
 import com.habitat.companion.v3.core.domain.ui.UiDestinationId
 
 enum class HabitatPaneMode {
     SINGLE_COMPACT,
     RAIL_SINGLE_BOUNDED,
     RAIL_TWO_PANE
+}
+
+enum class CompactNavBarMode {
+    DOCKED_BAR,
+    FLOATING_PILL
 }
 
 data class HabitatShellNavDecision(
@@ -139,5 +145,23 @@ object HabitatShellNavMapper {
             visibleTopLevelIds = visible,
             shouldShowNavBar = shouldShowNavBar
         )
+    }
+
+    /**
+     * Resolves compact phone bar chrome without violating [HabitatFloatingNavRules]'s strict
+     * 3..5 floating capsule contract: 2-tab configs and Simple Mode cleanly use `DOCKED_BAR`.
+     */
+    fun resolveCompactNavBarMode(
+        tabCount: Int,
+        preferredChromeStyle: NavChromeStyle,
+        simpleMode: Boolean
+    ): CompactNavBarMode {
+        if (simpleMode) return CompactNavBarMode.DOCKED_BAR
+        if (preferredChromeStyle == NavChromeStyle.DOCKED_BAR) return CompactNavBarMode.DOCKED_BAR
+        return if (tabCount in HabitatFloatingNavRules.MIN_FLOATING_TABS..HabitatFloatingNavRules.MAX_FLOATING_TABS) {
+            CompactNavBarMode.FLOATING_PILL
+        } else {
+            CompactNavBarMode.DOCKED_BAR
+        }
     }
 }

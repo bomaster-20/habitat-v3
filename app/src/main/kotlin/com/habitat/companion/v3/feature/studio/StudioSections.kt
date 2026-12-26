@@ -1,30 +1,18 @@
 package com.habitat.companion.v3.feature.studio
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,7 +37,6 @@ import com.habitat.companion.v3.core.design.components.HabitatExpressiveDropdown
 import com.habitat.companion.v3.core.design.components.HabitatExpressiveToggle
 import com.habitat.companion.v3.core.design.components.HabitatSegmentedCard
 import com.habitat.companion.v3.core.design.components.SegmentPosition
-import com.habitat.companion.v3.core.design.theme.HabitatMotion
 import com.habitat.companion.v3.core.design.theme.LocalHabitatColors
 import com.habitat.companion.v3.core.design.theme.LocalHabitatStyleTokens
 import com.habitat.companion.v3.core.design.theme.tabular
@@ -59,89 +46,7 @@ import com.habitat.companion.v3.core.domain.ui.NavChromeStyle
 import com.habitat.companion.v3.core.domain.ui.NavLabelMode
 import com.habitat.companion.v3.core.domain.ui.NavigationFilterResolver
 import com.habitat.companion.v3.core.domain.ui.ThemeRerollEngine
-import com.habitat.companion.v3.core.domain.ui.UiDestinationId
 import java.util.Locale
-
-@Composable
-internal fun StudioAccordionSection(
-    title: String,
-    subtitle: String,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    position: SegmentPosition,
-    testTag: String,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val colors = LocalHabitatColors.current
-    val tokens = LocalHabitatStyleTokens.current
-    val reducedMotion = HabitatMotion.isReducedMotion()
-    val chevronAngle by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = HabitatMotion.expressiveSpring(
-            motionScale = tokens.motionScale,
-            expressiveness = tokens.buttonExpressiveness,
-            reducedMotion = reducedMotion,
-            simpleMode = tokens.simpleMode
-        ),
-        label = "studio_section_chevron_$testTag"
-    )
-
-    HabitatSegmentedCard(
-        position = position,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Surface(
-                onClick = onToggle,
-                color = Color.Transparent,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .testTag(testTag)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = if (expanded) "Collapse $title" else "Expand $title",
-                        tint = if (expanded) colors.gold else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .size(22.dp)
-                            .graphicsLayer { rotationZ = chevronAngle }
-                    )
-                }
-            }
-
-            AnimatedVisibility(
-                visible = expanded,
-                enter = if (reducedMotion || tokens.simpleMode) fadeIn() else expandVertically(
-                    animationSpec = HabitatMotion.morphSpring(tokens.motionScale, false, false)
-                ) + fadeIn(),
-                exit = if (reducedMotion || tokens.simpleMode) fadeOut() else shrinkVertically(
-                    animationSpec = HabitatMotion.morphSpring(tokens.motionScale, false, false)
-                ) + fadeOut()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    content = content
-                )
-            }
-        }
-    }
-}
 
 @Composable
 fun HexColorEditorRow(
@@ -301,7 +206,9 @@ fun StudioPlaygroundContent() {
 fun NavigationBuilderSectionContent(
     uiConfig: HabitatUiConfig,
     enabledSpokes: Set<IntegrationId>,
-    onUpdateConfig: (HabitatUiConfig) -> Unit
+    onUpdateConfig: (HabitatUiConfig) -> Unit,
+    rpgEngineEnabled: Boolean = false,
+    onEnableRpgEngine: () -> Unit = {}
 ) {
     val colors = LocalHabitatColors.current
     var showAllModules by remember { mutableStateOf(false) }
@@ -353,7 +260,8 @@ fun NavigationBuilderSectionContent(
     val visibleOptions = NavigationFilterResolver.resolveVisibleDestinations(
         configured = uiConfig.navDestinations,
         enabledSpokes = enabledSpokes,
-        filterByActiveModules = true
+        filterByActiveModules = true,
+        rpgEngineEnabled = rpgEngineEnabled
     )
     HabitatExpressiveDropdown(
         label = "Landing tab",
@@ -364,7 +272,7 @@ fun NavigationBuilderSectionContent(
         testTag = "studio_nav_start_dropdown"
     )
 
-    val available = NavigationFilterResolver.availableForBuilder(enabledSpokes, showAllModules)
+    val available = NavigationFilterResolver.availableForBuilder(enabledSpokes, showAllModules, rpgEngineEnabled)
     val ordered = buildList {
         uiConfig.navDestinations.forEach { id ->
             if (available.any { it.id == id } && id !in this) add(id)
@@ -383,7 +291,7 @@ fun NavigationBuilderSectionContent(
         ordered.forEachIndexed { idx, destId ->
             val meta = NavigationFilterResolver.metaFor(destId)
             val isVisible = destId in uiConfig.navDestinations
-            val moduleReady = NavigationFilterResolver.isModuleAvailable(destId, enabledSpokes)
+            val moduleReady = NavigationFilterResolver.isModuleAvailable(destId, enabledSpokes, rpgEngineEnabled)
 
             HabitatSegmentedCard(
                 position = SegmentPosition.of(idx, ordered.size),
@@ -409,6 +317,7 @@ fun NavigationBuilderSectionContent(
                         }
                         val statusText = when {
                             meta.lockedVisible -> "Locked ON (safety)"
+                            meta.requiresRpgEngine && !rpgEngineEnabled -> "RPG Engine OFF — pinning enables RPG"
                             !moduleReady -> "Spoke OFF — filtered while inactive"
                             isVisible -> "Visible in nav bar"
                             else -> "Hidden"
@@ -441,11 +350,13 @@ fun NavigationBuilderSectionContent(
                         checked = isVisible || meta.lockedVisible,
                         enabled = !meta.lockedVisible,
                         onCheckedChange = { enable ->
-                            val nextNav = NavigationFilterResolver.toggleDestination(uiConfig.navDestinations, destId, enable)
-                            val nextStart = NavigationFilterResolver.resolveStartDestination(uiConfig.startDestination, nextNav)
-                            onUpdateConfig(uiConfig.copy(navDestinations = nextNav, startDestination = nextStart))
+                            val outcome = NavigationFilterResolver.toggleDestinationWithModuleEffect(uiConfig.navDestinations, destId, enable)
+                            if (outcome.enableRpgEngine) onEnableRpgEngine()
+                            val nextStart = NavigationFilterResolver.resolveStartDestination(uiConfig.startDestination, outcome.updatedDestinations)
+                            onUpdateConfig(uiConfig.copy(navDestinations = outcome.updatedDestinations, startDestination = nextStart))
                         },
-                        testTag = "nav_toggle_${destId.name.lowercase()}"
+                        testTag = "nav_toggle_${destId.name.lowercase()}",
+                        semanticsLabel = "Toggle ${meta.label} in navigation bar"
                     )
                 }
             }

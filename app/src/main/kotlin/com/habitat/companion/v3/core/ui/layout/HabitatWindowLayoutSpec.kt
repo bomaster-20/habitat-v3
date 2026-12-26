@@ -210,14 +210,37 @@ object HabitatWindowLayoutSpec {
     }
 
     /**
+     * Resolves the effective max width for a route, honoring the user's customized
+     * `maxContentWidthDp` slider on `STANDARD_FEED` while keeping `MULTI_PANE_WORKSPACE`
+     * unclamped (`null`) on wide tablets.
+     */
+    fun resolveRouteMaxWidthDp(
+        widthClass: HabitatWindowSizeClass,
+        contentRole: HabitatContentRole,
+        userMaxContentWidthDp: Int
+    ): Int? = when (contentRole) {
+        HabitatContentRole.MULTI_PANE_WORKSPACE -> null
+        HabitatContentRole.GAMBLING_CARD -> MAX_GAMBLING_WIDTH_DP
+        HabitatContentRole.WRAPPED_POSTER -> MAX_WRAPPED_POSTER_WIDTH_DP
+        HabitatContentRole.DETAIL_PANE -> MAX_DETAIL_PANE_WIDTH_DP
+        HabitatContentRole.STANDARD_FEED -> when (widthClass) {
+            HabitatWindowSizeClass.COMPACT -> null
+            HabitatWindowSizeClass.MEDIUM,
+            HabitatWindowSizeClass.EXPANDED -> userMaxContentWidthDp.coerceIn(480, 1200)
+        }
+    }
+
+    /**
      * Route-to-content-role lookup keeping single-focus cards readable while letting true
      * multi-pane workspaces fill `EXPANDED` tablet canvases.
      */
     fun contentRoleForRoute(routeKey: String): HabitatContentRole = when (routeKey) {
         "GAMBLING_OVERLAY" -> HabitatContentRole.GAMBLING_CARD
+        "HUB",
         "JOURNEY",
         "BOSSES_OVERLAY",
         "COMBAT_ARENA_OVERLAY",
+        "SKILL_TREE_OVERLAY",
         "SHOP_FORGE_OVERLAY",
         "WRAPPED_OVERLAY",
         "WRAPPED_YEARLY_OVERLAY",

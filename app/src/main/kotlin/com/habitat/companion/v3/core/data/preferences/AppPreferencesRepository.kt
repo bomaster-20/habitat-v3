@@ -57,4 +57,14 @@ interface AppPreferencesRepository {
 
     val devLabEnabled: Flow<Boolean>
     suspend fun setDevLabEnabled(enabled: Boolean)
+
+    // Unified Control-Shell overhaul migration banner & isolated UI/nav reset.
+    val hasSeenShellOverhaulBanner: Flow<Boolean>
+    suspend fun setHasSeenShellOverhaulBanner(seen: Boolean)
+
+    /**
+     * Resets ONLY HabitatUiConfig (theme/layout/motion/nav/chrome/width/presets) and
+     * shell/setup banner flags. Never touches Room DB, backups, module toggles, or API keys.
+     */
+    suspend fun resetUiAndNavToDefaults(preserveUnlockedBossThemes: Boolean = true)
 }

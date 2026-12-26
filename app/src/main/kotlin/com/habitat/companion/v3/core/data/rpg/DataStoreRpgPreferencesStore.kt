@@ -1,6 +1,7 @@
 package com.habitat.companion.v3.core.data.rpg
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -9,14 +10,17 @@ import com.habitat.companion.v3.core.domain.rpg.RpgAwardResult
 import com.habitat.companion.v3.core.domain.rpg.RpgCoreEngine
 import com.habitat.companion.v3.core.domain.rpg.RpgLedgerEntry
 import com.habitat.companion.v3.core.domain.rpg.RpgRewardConfig
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -58,15 +62,17 @@ class DataStoreRpgPreferencesStore(
             seenRaw = prefs[Keys.SEEN_REFERENCE_IDS_JSON],
             lastResetEpochMs = prefs[Keys.LAST_RESET_EPOCH_MS]
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
     override suspend fun currentState(): RpgPersistedState = state.first()
 
     override suspend fun updateRewardConfig(config: RpgRewardConfig) {
-        val clean = config.sanitized()
+        val encoded = withContext(Dispatchers.Default) {
+            json.encodeToString(RpgRewardConfig.serializer(), config.sanitized())
+        }
         writeMutex.withLock {
             context.habitatRpgDataStore.edit { prefs ->
-                prefs[Keys.REWARD_CONFIG_JSON] = json.encodeToString(RpgRewardConfig.serializer(), clean)
+                prefs[Keys.REWARD_CONFIG_JSON] = encoded
             }
         }
     }
@@ -119,11 +125,18 @@ class DataStoreRpgPreferencesStore(
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .takeLast(RpgPreferencesStore.MAX_SEEN_REFERENCE_IDS)
+        val encodedTriple = withContext(Dispatchers.Default) {
+            Triple(
+                json.encodeToString(RpgRewardConfig.serializer(), cleanConfig),
+                json.encodeToString(entriesSerializer, realEntries),
+                json.encodeToString(stringListSerializer, boundedSeen)
+            )
+        }
         writeMutex.withLock {
             context.habitatRpgDataStore.edit { prefs ->
-                prefs[Keys.REWARD_CONFIG_JSON] = json.encodeToString(RpgRewardConfig.serializer(), cleanConfig)
-                prefs[Keys.LEDGER_ENTRIES_JSON] = json.encodeToString(entriesSerializer, realEntries)
-                prefs[Keys.SEEN_REFERENCE_IDS_JSON] = json.encodeToString(stringListSerializer, boundedSeen)
+                prefs[Keys.REWARD_CONFIG_JSON] = encodedTriple.first
+                prefs[Keys.LEDGER_ENTRIES_JSON] = encodedTriple.second
+                prefs[Keys.SEEN_REFERENCE_IDS_JSON] = encodedTriple.third
                 if (lastResetEpochMs != null) {
                     prefs[Keys.LAST_RESET_EPOCH_MS] = lastResetEpochMs
                 } else {
@@ -195,9 +208,13 @@ class DataStoreRpgPreferencesStore(
             maxEntries = RpgPreferencesStore.MAX_LEDGER_ENTRIES
         )
         val nextSeen = appendSeenBounded(current.seenReferenceIds, entry.referenceId).toList()
+        val (entriesJson, seenJson) = withContext(Dispatchers.Default) {
+            json.encodeToString(entriesSerializer, compacted) to
+                json.encodeToString(stringListSerializer, nextSeen)
+        }
         context.habitatRpgDataStore.edit { prefs ->
-            prefs[Keys.LEDGER_ENTRIES_JSON] = json.encodeToString(entriesSerializer, compacted)
-            prefs[Keys.SEEN_REFERENCE_IDS_JSON] = json.encodeToString(stringListSerializer, nextSeen)
+            prefs[Keys.LEDGER_ENTRIES_JSON] = entriesJson
+            prefs[Keys.SEEN_REFERENCE_IDS_JSON] = seenJson
         }
     }
 
@@ -223,13 +240,18 @@ class DataStoreRpgPreferencesStore(
     ): RpgPersistedState {
         val config = configRaw?.takeIf { it.isNotBlank() }?.let { raw ->
             runCatching { json.decodeFromString(RpgRewardConfig.serializer(), raw).sanitized() }
+                .onFailure { err -> Log.w(TAG, "Failed to decode rpg_reward_config_json; using defaults", err) }
                 .getOrNull()
         } ?: RpgRewardConfig()
         val entries = entriesRaw?.takeIf { it.isNotBlank() }?.let { raw ->
-            runCatching { json.decodeFromString(entriesSerializer, raw) }.getOrNull()
+            runCatching { json.decodeFromString(entriesSerializer, raw) }
+                .onFailure { err -> Log.w(TAG, "Failed to decode rpg_ledger_entries_json; using empty list", err) }
+                .getOrNull()
         } ?: emptyList()
         val seenList = seenRaw?.takeIf { it.isNotBlank() }?.let { raw ->
-            runCatching { json.decodeFromString(stringListSerializer, raw) }.getOrNull()
+            runCatching { json.decodeFromString(stringListSerializer, raw) }
+                .onFailure { err -> Log.w(TAG, "Failed to decode rpg_seen_reference_ids_json; using empty list", err) }
+                .getOrNull()
         } ?: emptyList()
         val seen = LinkedHashSet<String>(seenList.size).apply {
             seenList.forEach { if (it.isNotBlank()) add(it) }
@@ -240,5 +262,9 @@ class DataStoreRpgPreferencesStore(
             seenReferenceIds = seen,
             lastResetEpochMs = lastResetEpochMs
         )
+    }
+
+    private companion object {
+        const val TAG = "RpgPrefsStore"
     }
 }

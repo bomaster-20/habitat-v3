@@ -101,6 +101,7 @@ data class EffectiveUiStyle(
 @Serializable
 data class HabitatUiConfig(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
+    val uiShellVersion: Int = CURRENT_UI_SHELL_VERSION,
     val simpleMode: Boolean = false,
     val paletteMode: ThemePaletteMode = ThemePaletteMode.SYSTEM,
     val backgroundStyle: BackgroundStyle = BackgroundStyle.SOLID,
@@ -145,6 +146,7 @@ data class HabitatUiConfig(
         val safeStart = if (startDestination in safeNav) startDestination else safeNav.first()
         return copy(
             schemaVersion = CURRENT_SCHEMA_VERSION,
+            uiShellVersion = uiShellVersion.coerceAtLeast(CURRENT_UI_SHELL_VERSION),
             borderWidthDp = borderWidthDp.safeClamp(0f, 3f, 1f),
             cardCornerRadiusDp = cardCornerRadiusDp.safeClamp(0f, 28f, 22f),
             contentPaddingDp = contentPaddingDp.safeClamp(8f, 24f, 16f),
@@ -240,8 +242,23 @@ data class HabitatUiConfig(
 
     fun withoutNestedPresets(): HabitatUiConfig = copy(customPresets = emptyList())
 
+    /**
+     * Resets ONLY UI theme, layout, motion, chrome, navigation, and custom presets back to
+     * defaults while optionally preserving real earned [unlockedBossThemeIds].
+     * Never touches Room DB, backups, module toggles, or API keys.
+     */
+    fun withUiAndNavResetToDefaults(
+        preserveUnlockedBossThemes: Boolean = true
+    ): HabitatUiConfig = HabitatUiConfig(
+        schemaVersion = CURRENT_SCHEMA_VERSION,
+        uiShellVersion = CURRENT_UI_SHELL_VERSION,
+        unlockedBossThemeIds = if (preserveUnlockedBossThemes) unlockedBossThemeIds else emptySet()
+    ).sanitized()
+
     companion object {
         const val CURRENT_SCHEMA_VERSION: Int = 1
+        const val LEGACY_UI_SHELL_VERSION: Int = 1
+        const val CURRENT_UI_SHELL_VERSION: Int = 2
         const val DEFAULT_PRESET_ID: String = "m3e_cranked"
         const val MAX_CUSTOM_PRESETS: Int = 24
 

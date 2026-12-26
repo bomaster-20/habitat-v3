@@ -71,6 +71,34 @@ data class HabitatStyleTokens(
         BorderStyle.ACCENT -> if (borderWidthDp > 0.dp) BorderStroke(borderWidthDp, accentBorder.copy(alpha = 0.65f)) else null
     }
 
+    fun shellCardRadius(): Dp =
+        if (simpleMode) 14.dp else cardCornerRadiusDp.coerceIn(16.dp, 28.dp)
+
+    fun shellHeaderRadius(): Dp =
+        if (simpleMode) 18.dp else (cardCornerRadiusDp + 4.dp).coerceIn(20.dp, 32.dp)
+
+    fun segmentedCornerShape(index: Int, count: Int): Shape {
+        val outer = shellCardRadius()
+        val inner = if (!segmentedListEnabled || simpleMode || count <= 1) outer else 6.dp
+        val top = if (index <= 0) outer else inner
+        val bottom = if (index >= count - 1) outer else inner
+        return if (rpgPixelShapesEnabled) {
+            CutCornerShape(
+                topStart = (top * 0.45f).coerceAtMost(10.dp),
+                topEnd = (top * 0.45f).coerceAtMost(10.dp),
+                bottomEnd = (bottom * 0.45f).coerceAtMost(10.dp),
+                bottomStart = (bottom * 0.45f).coerceAtMost(10.dp)
+            )
+        } else {
+            RoundedCornerShape(
+                topStart = top,
+                topEnd = top,
+                bottomEnd = bottom,
+                bottomStart = bottom
+            )
+        }
+    }
+
     companion object {
         fun fromConfig(config: HabitatUiConfig): HabitatStyleTokens {
             val eff = config.resolveEffectiveStyle()

@@ -12,12 +12,18 @@
 -keep class com.habitat.companion.v3.core.data.backup.** { *; }
 -keep class com.habitat.companion.v3.core.data.ui.** { *; }
 -keep class com.habitat.companion.v3.core.data.hub.** { *; }
+-keep class com.habitat.companion.v3.core.data.rpg.** { *; }
 -keep class com.habitat.companion.v3.core.domain.ui.** { *; }
 -keep class com.habitat.companion.v3.core.domain.hub.** { *; }
--keep class com.habitat.companion.v3.core.domain.rpg.DungeonMapGraph { *; }
--keep class com.habitat.companion.v3.core.domain.rpg.DungeonNode { *; }
--keep class com.habitat.companion.v3.core.domain.rpg.DungeonEdge { *; }
--keep class com.habitat.companion.v3.core.domain.rpg.DungeonNodeType { *; }
+-keep class com.habitat.companion.v3.core.domain.rpg.** { *; }
+-keep class com.habitat.companion.v3.core.domain.synergy.** { *; }
+-keep class com.habitat.companion.v3.core.domain.ai.** { *; }
+-keep class com.habitat.companion.v3.core.domain.anki.** { *; }
+-keep class com.habitat.companion.v3.core.domain.calendar.** { *; }
+-keep class com.habitat.companion.v3.core.domain.curbox.** { *; }
+-keep class com.habitat.companion.v3.core.domain.finance.** { *; }
+-keep class com.habitat.companion.v3.core.domain.health.** { *; }
+-keep class com.habitat.companion.v3.core.domain.tasks.** { *; }
 -keep class com.habitat.companion.v3.core.domain.fitness.** { *; }
 
 # Room 2.7.1 generated database & entities

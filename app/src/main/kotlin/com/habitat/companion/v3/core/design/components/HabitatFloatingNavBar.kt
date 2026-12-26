@@ -51,6 +51,7 @@ import com.habitat.companion.v3.core.design.theme.HabitatTouchTargets
 import com.habitat.companion.v3.core.design.theme.LocalHabitatStyleTokens
 import com.habitat.companion.v3.core.design.theme.habitatTactilePress
 import com.habitat.companion.v3.core.design.theme.rememberEffectiveReducedMotion
+import com.habitat.companion.v3.core.domain.ui.NavLabelMode
 
 /**
  * Pure descriptor for Wave 12A floating capsule navigation items.
@@ -88,6 +89,7 @@ fun HabitatFloatingNavBar(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
     visible: Boolean = true,
+    labelMode: NavLabelMode = NavLabelMode.ALWAYS,
     quickAction: HabitatQuickActionSlot? = null
 ) {
     HabitatFloatingNavRules.validateFloatingNavCount(items.size)
@@ -186,19 +188,26 @@ fun HabitatFloatingNavBar(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
+                                val showLabel = when (labelMode) {
+                                    NavLabelMode.ALWAYS -> true
+                                    NavLabelMode.SELECTED_ONLY -> selected
+                                    NavLabelMode.ICON_ONLY -> false
+                                }
                                 Icon(
                                     imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
                                     contentDescription = item.label,
                                     tint = tint,
                                     modifier = Modifier.size(22.dp)
                                 )
-                                Text(
-                                    text = item.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = tint,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                if (showLabel) {
+                                    Text(
+                                        text = item.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = tint,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }

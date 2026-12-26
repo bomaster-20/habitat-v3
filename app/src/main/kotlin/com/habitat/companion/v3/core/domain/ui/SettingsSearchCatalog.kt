@@ -1,6 +1,8 @@
 package com.habitat.companion.v3.core.domain.ui
 
 import com.habitat.companion.v3.core.domain.model.IntegrationId
+import com.habitat.companion.v3.core.domain.shell.ControlShellSearchMapping
+import com.habitat.companion.v3.core.domain.shell.ControlShellSection
 import java.util.Locale
 
 /**
@@ -79,6 +81,9 @@ data class SettingsSearchEntry(
     val action: SearchTargetAction = SearchTargetAction.CATEGORY,
     val spokeId: IntegrationId? = null
 )
+
+fun SettingsSearchEntry.targetShellSection(): ControlShellSection =
+    ControlShellSearchMapping.sectionFor(category)
 
 data class RankedSearchResult(
     val entry: SettingsSearchEntry,
@@ -591,7 +596,7 @@ object SettingsSearchCatalog {
             id = "licenses_version",
             title = "Licenses & Version Summary",
             category = HubCategoryId.PRIVACY_AI,
-            subtitle = "AGPL-3.0-or-later, Room v5, package ID, and release info",
+            subtitle = "AGPL-3.0-or-later, Room v6, package ID, and release info",
             keywords = setOf("license", "licenses", "agpl", "version", "about", "privacy", "notice", "package"),
             targetRoute = HubCategoryId.PRIVACY_AI.name,
             targetHighlightKey = "licenses_version"

@@ -95,12 +95,14 @@ private fun buildCustomColorScheme(
     val onBg = Color(ThemeRerollEngine.pickReadableForeground(backgroundHex, surfaceHex))
     val onAccent = Color(ThemeRerollEngine.bestBlackOrWhite(safeAccentHex))
     val onSecondary = Color(ThemeRerollEngine.bestBlackOrWhite(safeSecondaryHex))
-    val border = if (isDark) lerp(surfaceColor, onBg, 0.14f) else lerp(surfaceColor, onBg, 0.18f)
-    val elevated = if (isDark) lerp(surfaceColor, Color.White, 0.06f) else lerp(surfaceColor, Color.White, 0.65f)
-    val onVariant = lerp(onBg, bgColor, 0.32f)
+    val border = if (isDark) lerp(surfaceColor, onBg, 0.20f) else lerp(surfaceColor, onBg, 0.22f)
+    val outlineVariant = if (isDark) lerp(surfaceColor, onBg, 0.13f) else lerp(surfaceColor, onBg, 0.14f)
+    val elevated = if (isDark) lerp(surfaceColor, Color.White, 0.08f) else lerp(surfaceColor, onBg, 0.05f)
+    val highest = if (isDark) lerp(elevated, onBg, 0.09f) else lerp(surfaceColor, onBg, 0.10f)
+    val onVariant = lerp(onBg, bgColor, if (isDark) 0.26f else 0.30f)
     val danger = if (isDark) Color(0xFFD46A6A) else Color(0xFFB34A4A)
-    val primaryContainer = lerp(surfaceColor, vibrantAccent, if (isDark) 0.22f else 0.20f)
-    val secondaryContainer = lerp(surfaceColor, vibrantSecondary, if (isDark) 0.22f else 0.20f)
+    val primaryContainer = lerp(surfaceColor, vibrantAccent, if (isDark) 0.24f else 0.22f)
+    val secondaryContainer = lerp(surfaceColor, vibrantSecondary, if (isDark) 0.24f else 0.22f)
 
     val scheme = if (isDark) {
         darkColorScheme(
@@ -121,12 +123,12 @@ private fun buildCustomColorScheme(
             surfaceVariant = surfaceColor,
             onSurfaceVariant = onVariant,
             surfaceContainerLowest = bgColor,
-            surfaceContainerLow = lerp(bgColor, surfaceColor, 0.55f),
+            surfaceContainerLow = lerp(bgColor, surfaceColor, 0.50f),
             surfaceContainer = surfaceColor,
             surfaceContainerHigh = elevated,
-            surfaceContainerHighest = lerp(elevated, onBg, 0.06f),
+            surfaceContainerHighest = highest,
             outline = border,
-            outlineVariant = border,
+            outlineVariant = outlineVariant,
             error = danger,
             onError = Color(0xFF2A0909)
         )
@@ -152,9 +154,9 @@ private fun buildCustomColorScheme(
             surfaceContainerLow = lerp(bgColor, surfaceColor, 0.45f),
             surfaceContainer = surfaceColor,
             surfaceContainerHigh = elevated,
-            surfaceContainerHighest = lerp(surfaceColor, onBg, 0.08f),
+            surfaceContainerHighest = highest,
             outline = border,
-            outlineVariant = border,
+            outlineVariant = outlineVariant,
             error = danger,
             onError = Color.White
         )

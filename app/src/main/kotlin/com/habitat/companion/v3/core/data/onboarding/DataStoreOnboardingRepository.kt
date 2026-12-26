@@ -1,6 +1,7 @@
 package com.habitat.companion.v3.core.data.onboarding
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -11,13 +12,16 @@ import com.habitat.companion.v3.core.domain.onboarding.CelebrationStyle
 import com.habitat.companion.v3.core.domain.onboarding.HabitatModuleId
 import com.habitat.companion.v3.core.domain.onboarding.OnboardingActivationResult
 import com.habitat.companion.v3.core.domain.onboarding.OnboardingEngine
+import com.habitat.companion.v3.core.domain.onboarding.OnboardingReplayRequest
 import com.habitat.companion.v3.core.domain.onboarding.OnboardingState
 import com.habitat.companion.v3.core.domain.onboarding.PendingCelebration
 import com.habitat.companion.v3.core.domain.synergy.SynergyId
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -43,6 +47,9 @@ class DataStoreOnboardingRepository(
         val CELEBRATION_STYLE = stringPreferencesKey("celebration_style")
         val CURBOX_THEME_PROMPT_DISMISSED = booleanPreferencesKey("curbox_main_theme_prompt_dismissed")
         val PENDING_CELEBRATIONS_JSON = stringPreferencesKey("pending_celebrations_json")
+        val HAS_COMPLETED_SETUP = booleanPreferencesKey("has_completed_setup")
+        val HAS_COMPLETED_WALKTHROUGH = booleanPreferencesKey("has_completed_walkthrough")
+        val PENDING_REPLAY_REQUEST = stringPreferencesKey("pending_replay_request")
     }
 
     private val mutex = Mutex()
@@ -72,6 +79,11 @@ class DataStoreOnboardingRepository(
         } ?: CelebrationStyle.EXPRESSIVE_MASCOT
         val promptDismissed = prefs[Keys.CURBOX_THEME_PROMPT_DISMISSED] ?: false
         val persistedQueue = decodePendingQueue(prefs[Keys.PENDING_CELEBRATIONS_JSON])
+        val hasCompletedSetup = prefs[Keys.HAS_COMPLETED_SETUP] ?: false
+        val hasCompletedWalkthrough = prefs[Keys.HAS_COMPLETED_WALKTHROUGH] ?: false
+        val replayRequest = prefs[Keys.PENDING_REPLAY_REQUEST]?.let { raw ->
+            OnboardingReplayRequest.entries.firstOrNull { it.name == raw }
+        } ?: OnboardingReplayRequest.NONE
 
         OnboardingState(
             enabledModules = enabled,
@@ -80,9 +92,12 @@ class DataStoreOnboardingRepository(
             unlockedSynergyIds = unlockedSynergies,
             celebrationStyle = style,
             pendingCelebrationQueue = persistedQueue + devQueue,
-            curboxMainThemePromptDismissed = promptDismissed
+            curboxMainThemePromptDismissed = promptDismissed,
+            hasCompletedSetup = hasCompletedSetup,
+            hasCompletedWalkthrough = hasCompletedWalkthrough,
+            pendingReplayRequest = replayRequest
         )
-    }
+    }.flowOn(Dispatchers.Default)
 
     override suspend fun activateModule(
         moduleId: HabitatModuleId,
@@ -214,11 +229,77 @@ class DataStoreOnboardingRepository(
         return count
     }
 
+    override suspend fun requestSetupReplay() {
+        mutex.withLock {
+            val current = readPersistedState()
+            writePersistedState(OnboardingEngine.requestSetupReplay(current))
+        }
+    }
+
+    override suspend fun requestWalkthroughReplay() {
+        mutex.withLock {
+            val current = readPersistedState()
+            writePersistedState(OnboardingEngine.requestWalkthroughReplay(current))
+        }
+    }
+
+    override suspend fun clearReplayRequest() {
+        mutex.withLock {
+            val current = readPersistedState()
+            writePersistedState(OnboardingEngine.clearReplayRequest(current))
+        }
+    }
+
+    override suspend fun setSetupCompleted(completed: Boolean) {
+        mutex.withLock {
+            val current = readPersistedState()
+            val nextReplay = if (completed && current.pendingReplayRequest == OnboardingReplayRequest.SETUP) {
+                OnboardingReplayRequest.NONE
+            } else {
+                current.pendingReplayRequest
+            }
+            writePersistedState(
+                current.copy(
+                    hasCompletedSetup = completed,
+                    pendingReplayRequest = nextReplay
+                )
+            )
+        }
+    }
+
+    override suspend fun setWalkthroughCompleted(completed: Boolean) {
+        mutex.withLock {
+            val current = readPersistedState()
+            val nextReplay = if (completed && current.pendingReplayRequest == OnboardingReplayRequest.WALKTHROUGH) {
+                OnboardingReplayRequest.NONE
+            } else {
+                current.pendingReplayRequest
+            }
+            writePersistedState(
+                current.copy(
+                    hasCompletedWalkthrough = completed,
+                    pendingReplayRequest = nextReplay
+                )
+            )
+        }
+    }
+
+    override suspend fun resetReplayFlagsOnly() {
+        mutex.withLock {
+            val current = readPersistedState()
+            writePersistedState(OnboardingEngine.resetReplayFlagsOnly(current))
+        }
+    }
+
     override suspend fun replaceFromBackup(restored: OnboardingState) {
         mutex.withLock {
+            val current = readPersistedState()
             writePersistedState(
                 restored.copy(
-                    pendingCelebrationQueue = restored.pendingCelebrationQueue.filterNot { it.isSyntheticDev }
+                    pendingCelebrationQueue = restored.pendingCelebrationQueue.filterNot { it.isSyntheticDev },
+                    hasCompletedSetup = restored.hasCompletedSetup || current.hasCompletedSetup,
+                    hasCompletedWalkthrough = restored.hasCompletedWalkthrough || current.hasCompletedWalkthrough,
+                    pendingReplayRequest = OnboardingReplayRequest.NONE
                 )
             )
         }
@@ -246,6 +327,11 @@ class DataStoreOnboardingRepository(
         } ?: CelebrationStyle.EXPRESSIVE_MASCOT
         val promptDismissed = prefs[Keys.CURBOX_THEME_PROMPT_DISMISSED] ?: false
         val persistedQueue = decodePendingQueue(prefs[Keys.PENDING_CELEBRATIONS_JSON])
+        val hasCompletedSetup = prefs[Keys.HAS_COMPLETED_SETUP] ?: false
+        val hasCompletedWalkthrough = prefs[Keys.HAS_COMPLETED_WALKTHROUGH] ?: false
+        val replayRequest = prefs[Keys.PENDING_REPLAY_REQUEST]?.let { raw ->
+            OnboardingReplayRequest.entries.firstOrNull { it.name == raw }
+        } ?: OnboardingReplayRequest.NONE
         return OnboardingState(
             enabledModules = enabled,
             introSeenModules = introSeen,
@@ -253,7 +339,10 @@ class DataStoreOnboardingRepository(
             unlockedSynergyIds = unlockedSynergies,
             celebrationStyle = style,
             pendingCelebrationQueue = persistedQueue,
-            curboxMainThemePromptDismissed = promptDismissed
+            curboxMainThemePromptDismissed = promptDismissed,
+            hasCompletedSetup = hasCompletedSetup,
+            hasCompletedWalkthrough = hasCompletedWalkthrough,
+            pendingReplayRequest = replayRequest
         )
     }
 
@@ -268,6 +357,9 @@ class DataStoreOnboardingRepository(
             prefs[Keys.CELEBRATION_STYLE] = state.celebrationStyle.name
             prefs[Keys.CURBOX_THEME_PROMPT_DISMISSED] = state.curboxMainThemePromptDismissed
             prefs[Keys.PENDING_CELEBRATIONS_JSON] = encodePendingQueue(realQueue)
+            prefs[Keys.HAS_COMPLETED_SETUP] = state.hasCompletedSetup
+            prefs[Keys.HAS_COMPLETED_WALKTHROUGH] = state.hasCompletedWalkthrough
+            prefs[Keys.PENDING_REPLAY_REQUEST] = state.pendingReplayRequest.name
         }
     }
 
@@ -324,6 +416,13 @@ class DataStoreOnboardingRepository(
                     )
                 }
             }
-        }.getOrElse { emptyList() }
+        }.getOrElse { err ->
+            Log.w(TAG, "Failed to decode pending_celebrations_json; returning empty list", err)
+            emptyList()
+        }
+    }
+
+    private companion object {
+        const val TAG = "OnboardingRepo"
     }
 }

@@ -40,7 +40,6 @@ import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.WideNavigationRail
 import androidx.compose.material3.WideNavigationRailDefaults
 import androidx.compose.material3.WideNavigationRailItem
@@ -48,6 +47,7 @@ import androidx.compose.material3.WideNavigationRailItemDefaults
 import androidx.compose.material3.WideNavigationRailValue
 import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -63,6 +63,7 @@ import com.habitat.companion.v3.core.design.theme.HabitatMotion
 import com.habitat.companion.v3.core.design.theme.LocalHabitatColors
 import com.habitat.companion.v3.core.design.theme.LocalHabitatStyleTokens
 import com.habitat.companion.v3.core.design.theme.expressivePressScale
+import com.habitat.companion.v3.core.design.theme.rememberEffectiveReducedMotion
 import com.habitat.companion.v3.core.domain.ui.NavLabelMode
 
 /**
@@ -318,12 +319,15 @@ fun HabitatWideNavigationRail(
 ) {
     val colors = LocalHabitatColors.current
     val tokens = LocalHabitatStyleTokens.current
-    val reducedMotion = HabitatMotion.isReducedMotion()
+    val reducedMotion = rememberEffectiveReducedMotion()
     val haptic = LocalHapticFeedback.current
     val railExpanded = !forceCollapsed && labelMode != NavLabelMode.ICON_ONLY
     val railState = rememberWideNavigationRailState(
         initialValue = if (railExpanded) WideNavigationRailValue.Expanded else WideNavigationRailValue.Collapsed
     )
+    LaunchedEffect(railExpanded) {
+        if (railExpanded) railState.expand() else railState.collapse()
+    }
 
     Row(modifier = modifier.fillMaxHeight()) {
         WideNavigationRail(
@@ -413,10 +417,5 @@ fun HabitatWideNavigationRail(
                 )
             }
         }
-        VerticalDivider(
-            color = colors.border,
-            thickness = tokens.borderWidthDp.coerceAtLeast(1.dp),
-            modifier = Modifier.fillMaxHeight()
-        )
     }
 }

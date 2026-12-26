@@ -14,10 +14,15 @@ import com.habitat.companion.v3.core.domain.hub.ExtensionValidationException
 import com.habitat.companion.v3.core.domain.ui.HabitatBuiltInPresets
 import com.habitat.companion.v3.core.domain.ui.HabitatUiConfig
 import com.habitat.companion.v3.core.domain.ui.NamedUiPreset
-import com.habitat.companion.v3.feature.budget.BackupBannerState
 import com.habitat.companion.v3.feature.budget.ExtensionValidationBanner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+sealed interface BackupBannerState {
+    data object Idle : BackupBannerState
+    data class Success(val message: String) : BackupBannerState
+    data class Error(val message: String) : BackupBannerState
+}
 
 /**
  * Handles SAF JSON/.hbtenc backup, UI preset, and Tier-2 extension manifest I/O

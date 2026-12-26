@@ -26,12 +26,20 @@ sealed class UiConfigError(open val message: String) {
 class UiConfigException(val error: UiConfigError, cause: Throwable? = null) :
     RuntimeException(error.message, cause)
 
+data class InternalUiConfigDecode(
+    val config: HabitatUiConfig,
+    val migratedFromShellVersion: Int?
+)
+
 /**
- * Strict allow-list JSON codec for HabitatUiConfig & single NamedUiPreset SAF files.
+ * Strict allow-list JSON codec for HabitatUiConfig & single NamedUiPreset SAF files,
+ * paired with a fast single-pass internal codec for trusted DataStore round-trips.
  *
  * Security invariants:
- * - Reuses BackupCodec.findPoisonKey recursively before decoding.
- * - Strictly enforces `ignoreUnknownKeys = false` and `schemaVersion = 1`.
+ * - External `decodeConfig` / `decodePreset` reuse BackupCodec.findPoisonKey recursively
+ *   and strictly enforce `ignoreUnknownKeys = false` and `schemaVersion = 1`.
+ * - Internal `decodeConfigInternal` uses `ignoreUnknownKeys = true` so older saved
+ *   `1.0.0-rc1` configs (missing `uiShellVersion` or carrying retired keys) never wipe or crash.
  * - Clamps numeric ranges via HabitatUiConfig.sanitized() and rejects invalid color ranges.
  */
 object HabitatUiConfigCodec {
@@ -40,6 +48,12 @@ object HabitatUiConfigCodec {
         prettyPrint = true
         encodeDefaults = true
         ignoreUnknownKeys = false
+        explicitNulls = true
+    }
+
+    private val internalJson = Json {
+        encodeDefaults = true
+        ignoreUnknownKeys = true
         explicitNulls = true
     }
 
@@ -84,6 +98,53 @@ object HabitatUiConfigCodec {
         } catch (ex: Exception) {
             Result.failure(
                 UiConfigException(UiConfigError.MalformedJson(ex.message ?: "Schema decode error"), ex)
+            )
+        }
+    }
+
+    /**
+     * Fast single-pass encoder for trusted internal DataStore saves (no pretty-print or AST re-parse).
+     * External SAF export continues to use strict [encodeConfig] with full poison-key scanning.
+     */
+    fun encodeConfigInternal(config: HabitatUiConfig): String {
+        val clean = config.copy(uiShellVersion = HabitatUiConfig.CURRENT_UI_SHELL_VERSION).sanitized()
+        return internalJson.encodeToString(HabitatUiConfig.serializer(), clean)
+    }
+
+    /**
+     * Fast single-pass decoder for internal DataStore persistence.
+     * Tolerates missing `uiShellVersion` and unknown legacy fields from `1.0.0-rc1` configs
+     * without wiping saved colors, sliders, presets, or unlocked boss themes.
+     */
+    fun decodeConfigInternal(rawJson: String): Result<HabitatUiConfig> =
+        decodeConfigInternalWithMigration(rawJson).map { it.config }
+
+    fun decodeConfigInternalWithMigration(rawJson: String): Result<InternalUiConfigDecode> {
+        if (rawJson.isBlank()) {
+            return Result.failure(UiConfigException(UiConfigError.MalformedJson("Internal UI config JSON is blank")))
+        }
+        return try {
+            val rawObj = internalJson.parseToJsonElement(rawJson) as? JsonObject
+                ?: return Result.failure(
+                    UiConfigException(UiConfigError.MalformedJson("Internal UI config root must be a JSON object"))
+                )
+            val savedShellVersion = rawObj["uiShellVersion"]?.jsonPrimitive?.intOrNull
+                ?: HabitatUiConfig.LEGACY_UI_SHELL_VERSION
+            val decoded = internalJson.decodeFromJsonElement(HabitatUiConfig.serializer(), rawObj)
+            val migratedFrom = if (savedShellVersion < HabitatUiConfig.CURRENT_UI_SHELL_VERSION) {
+                savedShellVersion
+            } else {
+                null
+            }
+            Result.success(
+                InternalUiConfigDecode(
+                    config = decoded.copy(uiShellVersion = HabitatUiConfig.CURRENT_UI_SHELL_VERSION).sanitized(),
+                    migratedFromShellVersion = migratedFrom
+                )
+            )
+        } catch (ex: Exception) {
+            Result.failure(
+                UiConfigException(UiConfigError.MalformedJson(ex.message ?: "Internal decode error"), ex)
             )
         }
     }

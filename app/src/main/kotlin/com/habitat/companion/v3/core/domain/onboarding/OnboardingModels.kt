@@ -141,7 +141,17 @@ data class ActivationSimulationPlan(
 )
 
 /**
- * Persisted onboarding, one-time celebration, and synergy unlock state.
+ * Explicit on-demand replay request so Setup and Walkthrough can be relaunched anytime
+ * even after completion flags are already true — without wiping saved module selections or DB data.
+ */
+enum class OnboardingReplayRequest {
+    NONE,
+    SETUP,
+    WALKTHROUGH
+}
+
+/**
+ * Persisted onboarding, one-time celebration, replay, and synergy unlock state.
  */
 data class OnboardingState(
     val enabledModules: Set<HabitatModuleId> = HabitatModuleId.DEFAULT_ENABLED_MODULES,
@@ -150,7 +160,10 @@ data class OnboardingState(
     val unlockedSynergyIds: Set<SynergyId> = emptySet(),
     val celebrationStyle: CelebrationStyle = CelebrationStyle.EXPRESSIVE_MASCOT,
     val pendingCelebrationQueue: List<PendingCelebration> = emptyList(),
-    val curboxMainThemePromptDismissed: Boolean = false
+    val curboxMainThemePromptDismissed: Boolean = false,
+    val hasCompletedSetup: Boolean = false,
+    val hasCompletedWalkthrough: Boolean = false,
+    val pendingReplayRequest: OnboardingReplayRequest = OnboardingReplayRequest.NONE
 )
 
 data class OnboardingActivationResult(

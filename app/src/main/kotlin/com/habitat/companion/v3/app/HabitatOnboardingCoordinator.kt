@@ -11,6 +11,7 @@ import com.habitat.companion.v3.core.domain.onboarding.HabitatModuleId
 import com.habitat.companion.v3.core.domain.onboarding.IntegrationIntroCatalog
 import com.habitat.companion.v3.core.domain.onboarding.IntegrationIntroSpec
 import com.habitat.companion.v3.core.domain.onboarding.OnboardingEngine
+import com.habitat.companion.v3.core.domain.onboarding.OnboardingReplayRequest
 import com.habitat.companion.v3.core.domain.onboarding.OnboardingState
 import com.habitat.companion.v3.core.domain.synergy.SynergyDependencyGraph
 import com.habitat.companion.v3.core.domain.synergy.SynergyEngine
@@ -51,6 +52,14 @@ class HabitatOnboardingCoordinator(
             scope = scope,
             started = SharingStarted.Eagerly,
             initialValue = SynergyEngine.buildDependencyGraph(HabitatModuleId.DEFAULT_ENABLED_MODULES)
+        )
+
+    val replayRequest: StateFlow<OnboardingReplayRequest> = state
+        .map { it.pendingReplayRequest }
+        .stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = OnboardingReplayRequest.NONE
         )
 
     init {
@@ -97,6 +106,30 @@ class HabitatOnboardingCoordinator(
 
     suspend fun setCurboxMainThemePromptDismissed(dismissed: Boolean) {
         onboardingRepository.setCurboxMainThemePromptDismissed(dismissed)
+    }
+
+    suspend fun requestSetupReplay() {
+        onboardingRepository.requestSetupReplay()
+    }
+
+    suspend fun requestWalkthroughReplay() {
+        onboardingRepository.requestWalkthroughReplay()
+    }
+
+    suspend fun clearReplayRequest() {
+        onboardingRepository.clearReplayRequest()
+    }
+
+    suspend fun markSetupCompleted(completed: Boolean = true) {
+        onboardingRepository.setSetupCompleted(completed)
+    }
+
+    suspend fun markWalkthroughCompleted(completed: Boolean = true) {
+        onboardingRepository.setWalkthroughCompleted(completed)
+    }
+
+    suspend fun resetOnboardingReplayFlags() {
+        onboardingRepository.resetReplayFlagsOnly()
     }
 
     /**
