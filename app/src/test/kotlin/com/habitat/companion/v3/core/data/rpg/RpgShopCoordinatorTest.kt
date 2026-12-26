@@ -31,12 +31,15 @@ import com.habitat.companion.v3.core.domain.timebank.TimeBankConfig
 import com.habitat.companion.v3.core.domain.timebank.TimeBankEntry
 import com.habitat.companion.v3.core.domain.timebank.TimeBankEntryType
 import com.habitat.companion.v3.core.domain.timebank.TimeBankSnapshot
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -164,7 +167,7 @@ class RpgShopCoordinatorTest {
         val shopCoordinator: RpgShopCoordinator
     )
 
-    private fun createHarness(enabled: Boolean): Harness {
+    private fun createHarness(enabled: Boolean, scope: CoroutineScope): Harness {
         val enabledFlow = MutableStateFlow(enabled)
         val bus = DefaultHabitatEventBus()
         val shopStore = FakeShopStore()
@@ -174,16 +177,17 @@ class RpgShopCoordinatorTest {
         val rpgStore = ShopTestRpgStore()
         val ids = AtomicInteger(0)
         val actCycle = MutableStateFlow(1 to 0)
-        val rpgCoordinator = RpgCoreCoordinator(rpgStore, bus, { enabledFlow.value }, ShopTestTimeBankRepo(), { FrictionConsequencePolicy() }, { cairo }, { nowMs }, { "id_${ids.incrementAndGet()}" }, false)
-        val dungeonCoordinator = RpgDungeonCoordinator(dungeonStore, rpgCoordinator, { actCycle.value }, bus, { enabledFlow.value }, { cairo }, { nowMs }, false)
-        val skillCoordinator = RpgSkillTreeCoordinator(skillStore, rpgCoordinator, bus, { enabledFlow.value }, enabledFlow, { cairo }, { nowMs })
-        val shopCoordinator = RpgShopCoordinator(shopStore, combatStore, rpgCoordinator, dungeonCoordinator, skillCoordinator, bus, { enabledFlow.value }, enabledFlow, { cairo }, { nowMs }, autoStartListeners = false)
+        val rpgCoordinator = RpgCoreCoordinator(rpgStore, bus, { enabledFlow.value }, ShopTestTimeBankRepo(), { FrictionConsequencePolicy() }, { cairo }, { nowMs }, { "id_${ids.incrementAndGet()}" }, false, scope = scope)
+        val dungeonCoordinator = RpgDungeonCoordinator(dungeonStore, rpgCoordinator, { actCycle.value }, bus, { enabledFlow.value }, { cairo }, { nowMs }, false, scope = scope)
+        val skillCoordinator = RpgSkillTreeCoordinator(skillStore, rpgCoordinator, bus, { enabledFlow.value }, enabledFlow, { cairo }, { nowMs }, scope = scope)
+        val shopCoordinator = RpgShopCoordinator(shopStore, combatStore, rpgCoordinator, dungeonCoordinator, skillCoordinator, bus, { enabledFlow.value }, enabledFlow, { cairo }, { nowMs }, autoStartListeners = false, scope = scope)
         return Harness(shopStore, combatStore, dungeonStore, rpgStore, rpgCoordinator, dungeonCoordinator, shopCoordinator)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun disabledRpgEngine_rejectsAllMutatorsAndExposesNeutralModifiers() = runTest {
-        val h = createHarness(enabled = false)
+        val h = createHarness(enabled = false, scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)))
         assertTrue(h.shopCoordinator.purchaseItem("item_hp_potion", nowMs, cairo) is ShopPurchaseResult.Disabled)
         assertTrue(h.shopCoordinator.useConsumable("item_hp_potion", nowMs, cairo) is ConsumableUseResult.Disabled)
         assertTrue(h.shopCoordinator.forgeRelic("rel_amber_vial", nowMs) is RelicForgeResult.Disabled)
@@ -193,9 +197,10 @@ class RpgShopCoordinatorTest {
         assertFalse(h.shopCoordinator.combinedModifiers.value.revealFullMapForScout)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun purchaseShardPouchUsePotionAndChestClaim_workAtomically() = runTest {
-        val h = createHarness(enabled = true)
+        val h = createHarness(enabled = true, scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)))
         // Insufficient Gold -> fails safely with 0 items granted.
         assertTrue(h.shopCoordinator.purchaseItem("item_hp_potion", nowMs, cairo) is ShopPurchaseResult.InsufficientGold)
         assertTrue(h.shopStore.currentState().inventoryByItemId.isEmpty())
@@ -238,9 +243,10 @@ class RpgShopCoordinatorTest {
         assertTrue(h.shopCoordinator.claimTreasureChest(nowMs + 5000L, cairo) is ChestClaimResult.AlreadyClaimed)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun combatShardWatermarkAnd3SlotEquipCap_behaveCleanly() = runTest {
-        val h = createHarness(enabled = true)
+        val h = createHarness(enabled = true, scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)))
         h.combatStore.mutateAtomically { it.copy(pendingRelicShardsBanked = 20) to Unit }
         val delta1 = h.shopCoordinator.syncCombatShardsNow(nowEpochMs = nowMs)
         assertEquals(20, delta1)

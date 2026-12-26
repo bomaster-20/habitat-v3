@@ -3,22 +3,35 @@ name: Habitat V3 CI
 on:
   push:
     branches: [main]
+    tags:
+      - "v*"
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional explicit GitHub Release tag (fails if tag/release already exists; blank auto-generates unique tag)"
+        required: false
+        type: string
+      include_debug_apk:
+        description: "Also build and attach a debug-signed non-R8 APK"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
-
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   verify:
     name: Test, Lint & R8 Single-DEX Release
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      contents: read
+    concurrency:
+      group: ci-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
     steps:
       - name: Checkout
@@ -40,19 +53,29 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Unit tests & Lint
-        run: ./gradlew testDebugUnitTest lintDebug --stacktrace --no-daemon
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Android Lint
+        run: ./gradlew :app:lintDebug --no-daemon --stacktrace
 
       - name: Build R8-shrunk Release APK (unsigned)
-        run: ./gradlew :app:assembleRelease --stacktrace --no-daemon
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
 
       - name: Verify single-DEX constraint & APK size (release APK)
         shell: bash
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/release/app-release-unsigned.apk"
-          if [ ! -f "$APK" ]; then
-            echo "ERROR: Expected release APK not found at $APK"
+          APK=""
+          if [ -f "app/build/outputs/apk/release/app-release.apk" ]; then
+            APK="app/build/outputs/apk/release/app-release.apk"
+          elif [ -f "app/build/outputs/apk/release/app-release-unsigned.apk" ]; then
+            APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          else
+            APK=$(find app/build/outputs/apk/release -maxdepth 2 -type f -name '*.apk' 2>/dev/null | sort | head -n 1 || true)
+          fi
+          if [ -z "$APK" ] || [ ! -f "$APK" ]; then
+            echo "ERROR: Expected release APK not found under app/build/outputs/apk/release/"
             exit 1
           fi
           SIZE_BYTES=$(stat -c%s "$APK")
@@ -84,7 +107,302 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: habitat-v3-unsigned-release
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          path: app/build/outputs/apk/release/*.apk
           archive: false
           if-no-files-found: warn
           retention-days: 14
+
+  release:
+    name: Build, Sign & Publish New GitHub Release
+    needs: verify
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    concurrency:
+      group: habitat-release
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Resolve guaranteed unique release tag & app metadata
+        id: meta
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+
+          VERSION_NAME=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1 || true)
+          if [ -z "$VERSION_NAME" ]; then
+            VERSION_NAME="3.0.0"
+          fi
+          VERSION_CODE=$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' app/build.gradle.kts | head -n 1 || true)
+          if [ -z "$VERSION_CODE" ]; then
+            VERSION_CODE="unknown"
+          fi
+
+          tag_or_release_exists() {
+            local candidate="$1"
+            if gh release view "$candidate" >/dev/null 2>&1; then
+              return 0
+            fi
+            if git ls-remote --exit-code --tags origin "refs/tags/${candidate}" >/dev/null 2>&1; then
+              return 0
+            fi
+            return 1
+          }
+
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "tag" ] && [[ "$REF_NAME" == v* ]]; then
+            TAG="$REF_NAME"
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              echo "::error::GitHub Release '${TAG}' already exists. Refusing to overwrite prior release."
+              exit 1
+            fi
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+            if [[ ! "$TAG" =~ ^[A-Za-z0-9._-]+$ ]]; then
+              echo "::error::Invalid release_tag '${TAG}'. Allowed characters: [A-Za-z0-9._-]."
+              exit 1
+            fi
+            if tag_or_release_exists "$TAG"; then
+              echo "::error::Tag or GitHub Release '${TAG}' already exists. Refusing to overwrite prior release."
+              exit 1
+            fi
+          else
+            TAG="v${VERSION_NAME}-run.${RUN_NUMBER}"
+            if tag_or_release_exists "$TAG"; then
+              TAG="v${VERSION_NAME}-run.${RUN_NUMBER}.${RUN_ATTEMPT}"
+            fi
+            if tag_or_release_exists "$TAG"; then
+              SHORT_SHA=$(printf '%s' "${GITHUB_SHA}" | cut -c1-7)
+              TAG="v${VERSION_NAME}-run.${RUN_NUMBER}.${RUN_ATTEMPT}-${SHORT_SHA}"
+            fi
+            if tag_or_release_exists "$TAG"; then
+              echo "::error::Could not derive an unused release tag (last tried: '${TAG}')."
+              exit 1
+            fi
+          fi
+
+          {
+            echo "tag=${TAG}"
+            echo "version_name=${VERSION_NAME}"
+            echo "version_code=${VERSION_CODE}"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Resolved unique release tag=${TAG} (versionName=${VERSION_NAME}, versionCode=${VERSION_CODE})"
+
+      - name: Build release APK (:app:assembleRelease)
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Build optional debug APK (:app:assembleDebug)
+        if: inputs.include_debug_apk == true
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Sign release APK (if all 4 secrets set), stage assets & SHA256SUMS
+        id: stage
+        shell: bash
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          INCLUDE_DEBUG: ${{ inputs.include_debug_apk == true && 'true' || 'false' }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          STAGE_DIR="${RUNNER_TEMP}/habitat-release-assets"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR"
+
+          if [ -f "app/build/outputs/apk/release/app-release.apk" ]; then
+            RELEASE_SRC="app/build/outputs/apk/release/app-release.apk"
+          elif [ -f "app/build/outputs/apk/release/app-release-unsigned.apk" ]; then
+            RELEASE_SRC="app/build/outputs/apk/release/app-release-unsigned.apk"
+          else
+            RELEASE_SRC=$(find app/build/outputs/apk/release -maxdepth 2 -type f -name '*.apk' 2>/dev/null | sort | head -n 1 || true)
+          fi
+
+          if [ -z "$RELEASE_SRC" ] || [ ! -f "$RELEASE_SRC" ]; then
+            echo "::error::Release APK not found under app/build/outputs/apk/release/"
+            exit 1
+          fi
+
+          ATTACH_FILES=()
+          SIGNING_STATUS="UNSIGNED"
+          SIGNING_NOTE=""
+
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ] && \
+             [ -n "$RELEASE_KEYSTORE_PASSWORD" ] && \
+             [ -n "$RELEASE_KEY_ALIAS" ] && \
+             [ -n "$RELEASE_KEY_PASSWORD" ]; then
+            KEYSTORE_PATH="${RUNNER_TEMP}/habitat-release.jks"
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_PATH"
+            chmod 600 "$KEYSTORE_PATH"
+
+            SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+            ZIPALIGN=$(find "${SDK_ROOT}/build-tools" -maxdepth 2 -type f -name zipalign 2>/dev/null | sort -V | tail -n 1 || true)
+            APKSIGNER=$(find "${SDK_ROOT}/build-tools" -maxdepth 2 -type f -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+            if [ -z "$ZIPALIGN" ] || [ -z "$APKSIGNER" ]; then
+              echo "::error::zipalign or apksigner not found under ${SDK_ROOT}/build-tools."
+              exit 1
+            fi
+
+            ALIGNED_APK="${RUNNER_TEMP}/habitat-release-aligned.apk"
+            if "$ZIPALIGN" -c 4 "$RELEASE_SRC" >/dev/null 2>&1; then
+              cp "$RELEASE_SRC" "$ALIGNED_APK"
+            else
+              "$ZIPALIGN" -p -f 4 "$RELEASE_SRC" "$ALIGNED_APK"
+            fi
+
+            OUT_APK="${STAGE_DIR}/habitat-v3-${TAG}-release.apk"
+            "$APKSIGNER" sign \
+              --ks "$KEYSTORE_PATH" \
+              --ks-key-alias "$RELEASE_KEY_ALIAS" \
+              --ks-pass "env:RELEASE_KEYSTORE_PASSWORD" \
+              --key-pass "env:RELEASE_KEY_PASSWORD" \
+              --out "$OUT_APK" \
+              "$ALIGNED_APK"
+
+            "$APKSIGNER" verify --verbose "$OUT_APK"
+            rm -f "$ALIGNED_APK"
+
+            ATTACH_FILES+=("habitat-v3-${TAG}-release.apk")
+            SIGNING_STATUS="SIGNED"
+            SIGNING_NOTE="Signed and verified with \`apksigner\` using repository release keystore secrets."
+          else
+            OUT_APK="${STAGE_DIR}/habitat-v3-${TAG}-release-unsigned.apk"
+            cp "$RELEASE_SRC" "$OUT_APK"
+            ATTACH_FILES+=("habitat-v3-${TAG}-release-unsigned.apk")
+            SIGNING_STATUS="UNSIGNED"
+            SIGNING_NOTE="**UNSIGNED (not installable on Android until the 4 signing secrets are added: \`RELEASE_KEYSTORE_BASE64\`, \`RELEASE_KEYSTORE_PASSWORD\`, \`RELEASE_KEY_ALIAS\`, \`RELEASE_KEY_PASSWORD\`).**"
+            echo "::warning::Signing secrets missing — publishing UNSIGNED APK (${OUT_APK}). Not installable on Android until all 4 signing secrets are configured."
+          fi
+
+          if [ "$INCLUDE_DEBUG" = "true" ]; then
+            DEBUG_SRC=$(find app/build/outputs/apk/debug -maxdepth 2 -type f -name '*.apk' 2>/dev/null | sort | head -n 1 || true)
+            if [ -z "$DEBUG_SRC" ] || [ ! -f "$DEBUG_SRC" ]; then
+              echo "::error::include_debug_apk=true but no debug APK found under app/build/outputs/apk/debug/"
+              exit 1
+            fi
+            cp "$DEBUG_SRC" "${STAGE_DIR}/habitat-v3-${TAG}-debug.apk"
+            ATTACH_FILES+=("habitat-v3-${TAG}-debug.apk")
+          fi
+
+          (
+            cd "$STAGE_DIR"
+            sha256sum "${ATTACH_FILES[@]}" > SHA256SUMS.txt
+          )
+
+          DEX_LIST=$(unzip -Z1 "$OUT_APK" | grep -E '^classes[0-9]*\.dex$' || true)
+          DEX_COUNT=$(printf '%s\n' "$DEX_LIST" | grep -c . || true)
+          SIZE_BYTES=$(stat -c%s "$OUT_APK")
+
+          NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+          {
+            echo "## Habitat Companion V3 — \`${TAG}\`"
+            echo ""
+            if [ "$SIGNING_STATUS" = "UNSIGNED" ]; then
+              echo "> **WARNING:** This release APK is **UNSIGNED** and **not installable on Android** until the 4 signing secrets are added."
+              echo ""
+            fi
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Commit SHA | \`${GITHUB_SHA}\` |"
+            echo "| Version | \`${VERSION_NAME}\` (\`versionCode ${VERSION_CODE}\`) |"
+            echo "| R8 Shrinking | Enabled (\`isMinifyEnabled = true\`, \`${DEX_COUNT}\` DEX) |"
+            echo "| Signing Status | **${SIGNING_STATUS}** |"
+            echo "| Release APK Size | \`${SIZE_BYTES}\` bytes |"
+            if [ "$INCLUDE_DEBUG" = "true" ]; then
+              echo "| Debug APK | \`habitat-v3-${TAG}-debug.apk\` (debug-signed, **non-R8**) |"
+            fi
+            echo ""
+            echo "${SIGNING_NOTE}"
+            echo ""
+            echo "### SHA-256 Checksums"
+            echo ""
+            echo '```text'
+            cat "${STAGE_DIR}/SHA256SUMS.txt"
+            echo '```'
+          } > "$NOTES_FILE"
+
+          {
+            echo "### Release Published — \`${TAG}\` (${SIGNING_STATUS})"
+            if [ "$SIGNING_STATUS" = "UNSIGNED" ]; then
+              echo "> **WARNING:** UNSIGNED APK — not installable on Android until the 4 signing secrets are added."
+            fi
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Version: \`${VERSION_NAME}\` (\`versionCode ${VERSION_CODE}\`)"
+            echo "- DEX count: \`${DEX_COUNT}\`"
+            echo ""
+            echo '```text'
+            cat "${STAGE_DIR}/SHA256SUMS.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          {
+            echo "stage_dir=${STAGE_DIR}"
+            echo "notes_file=${NOTES_FILE}"
+            echo "signing_status=${SIGNING_STATUS}"
+            echo "attach_files=$(IFS=' '; echo "${ATTACH_FILES[*]}")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create new GitHub Release (never overwrite prior releases)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          STAGE_DIR: ${{ steps.stage.outputs.stage_dir }}
+          NOTES_FILE: ${{ steps.stage.outputs.notes_file }}
+          ATTACH_FILES: ${{ steps.stage.outputs.attach_files }}
+        run: |
+          set -euo pipefail
+          read -r -a FILES_ARR <<< "$ATTACH_FILES"
+          RELEASE_ARGS=()
+          for f in "${FILES_ARR[@]}"; do
+            RELEASE_ARGS+=("${STAGE_DIR}/${f}")
+          done
+          RELEASE_ARGS+=("${STAGE_DIR}/SHA256SUMS.txt")
+
+          gh release create "$TAG" \
+            "${RELEASE_ARGS[@]}" \
+            --target "$GITHUB_SHA" \
+            --title "Habitat Companion V3 ${TAG}" \
+            --notes-file "$NOTES_FILE" \
+            --generate-notes \
+            --latest
+
+      - name: Clean up temporary release keystore
+        if: always()
+        shell: bash
+        run: |
+          rm -f "${RUNNER_TEMP}/habitat-release.jks" "${RUNNER_TEMP}/habitat-release-aligned.apk"
+          echo "Cleaned up temporary release keystore/artifacts from RUNNER_TEMP."

@@ -22,6 +22,7 @@ import com.habitat.companion.v3.core.domain.timebank.TimeBankConfig
 import com.habitat.companion.v3.core.domain.timebank.TimeBankEntry
 import com.habitat.companion.v3.core.domain.timebank.TimeBankEntryType
 import com.habitat.companion.v3.core.domain.timebank.TimeBankSnapshot
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -133,7 +134,7 @@ class RpgSkillTreeCoordinatorTest {
         val skillCoordinator: RpgSkillTreeCoordinator
     )
 
-    private fun createHarness(enabled: Boolean): Harness {
+    private fun createHarness(enabled: Boolean, scope: CoroutineScope): Harness {
         val enabledFlow = MutableStateFlow(enabled)
         val bus = DefaultHabitatEventBus()
         val skillStore = FakeSkillTreePreferencesStore()
@@ -148,7 +149,8 @@ class RpgSkillTreeCoordinatorTest {
             zoneIdProvider = { cairo },
             nowEpochMsProvider = { nowMs },
             entryIdGenerator = { "id_${ids.incrementAndGet()}" },
-            autoStartListener = false
+            autoStartListener = false,
+            scope = scope
         )
         val skillCoordinator = RpgSkillTreeCoordinator(
             preferencesStore = skillStore,
@@ -157,14 +159,16 @@ class RpgSkillTreeCoordinatorTest {
             isRpgEnabledProvider = { enabledFlow.value },
             isRpgEnabledFlow = enabledFlow,
             zoneIdProvider = { cairo },
-            nowEpochMsProvider = { nowMs }
+            nowEpochMsProvider = { nowMs },
+            scope = scope
         )
         return Harness(enabledFlow, bus, skillStore, rpgStore, rpgCoordinator, skillCoordinator)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun disabledRpgEngine_rejectsUnlocksAndRespecs_andExposesNeutralModifiers() = runTest {
-        val h = createHarness(enabled = false)
+        val h = createHarness(enabled = false, scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)))
         assertTrue(h.skillCoordinator.unlockNode("focus_t1_anchor", nowMs) is SkillUnlockResult.Disabled)
         assertTrue(h.skillCoordinator.respec(nowMs, cairo) is SkillRespecResult.Disabled)
         assertEquals(1.0, h.skillCoordinator.effectiveRewardConfig(RpgRewardConfig()).xpMultiplier, 1e-9)
@@ -175,7 +179,7 @@ class RpgSkillTreeCoordinatorTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun unlocksFullBranchWithEvents_thenRespecValidatesGoldAndDebitsAtomically() = runTest {
-        val h = createHarness(enabled = true)
+        val h = createHarness(enabled = true, scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)))
         val events = mutableListOf<HabitatEvent>()
         val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
             h.bus.events.collect { events += it }
